@@ -12,6 +12,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
   <input type="checkbox" id="theme-toggle" class="theme-toggle-input" aria-label="Chuyển chế độ Sáng / Tối">
@@ -312,6 +313,7 @@
               <label class="chapter-filter-label" for="quiz-chapter-select">Chọn Chương</label>
               <select id="quiz-chapter-select" class="chapter-select"></select>
               <button type="button" id="btn-quiz-start" class="btn btn-primary btn-sm">Làm đề mới / Đảo câu hỏi</button>
+              <button type="button" id="btn-quiz-analytics" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="quiz-analytics">📊 Xem phân tích điểm yếu từng chương</button>
             </div>
 
             <div id="quiz-empty" class="panel-empty is-hidden">
@@ -359,6 +361,50 @@
               <p id="quiz-result-text" class="quiz-result-text"></p>
               <button type="button" id="btn-quiz-restart" class="btn btn-primary">Làm đề mới / Đảo câu hỏi</button>
             </div>
+
+            <section id="quiz-analytics" class="quiz-analytics is-hidden" aria-label="Phân tích điểm yếu từng chương">
+              <div class="quiz-analytics-header">
+                <div class="quiz-analytics-title-group">
+                  <h3 class="quiz-analytics-title">📊 Phân tích điểm yếu từng chương</h3>
+                  <p id="quiz-analytics-summary" class="quiz-analytics-summary">Chưa có dữ liệu làm bài.</p>
+                </div>
+                <button type="button" id="btn-quiz-reset-stats" class="btn btn-danger-ghost btn-sm">Xóa thống kê</button>
+              </div>
+
+              <div id="quiz-analytics-empty" class="quiz-analytics-empty">
+                <p>Chưa có dữ liệu thống kê cho môn học này.</p>
+                <span>Hãy trả lời các câu hỏi trắc nghiệm ở trên để hệ thống tự động phân tích chương yếu cần ôn gấp.</span>
+              </div>
+
+              <div id="quiz-analytics-body" class="quiz-analytics-body is-hidden">
+                <div class="quiz-chart-card">
+                  <div class="quiz-chart-legend">
+                    <span class="legend-chip legend-chip--weak">&lt; 50% Cần ôn gấp</span>
+                    <span class="legend-chip legend-chip--mid">50% – 79% Cần củng cố</span>
+                    <span class="legend-chip legend-chip--strong">≥ 80% Nắm vững</span>
+                  </div>
+                  <div id="quiz-chart-wrap" class="quiz-chart-wrap">
+                    <canvas id="quiz-analytics-chart"></canvas>
+                  </div>
+                </div>
+
+                <div class="table-wrap quiz-stats-table-wrap">
+                  <table class="outline-table quiz-stats-table">
+                    <thead>
+                      <tr>
+                        <th>Tên chương</th>
+                        <th>Đã làm</th>
+                        <th>Đúng</th>
+                        <th>Sai</th>
+                        <th>Tỷ lệ chính xác (%)</th>
+                        <th>Ôn tập</th>
+                      </tr>
+                    </thead>
+                    <tbody id="quiz-stats-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
           </section>
 
           <section id="panel-cloze" class="study-tab-panel is-hidden" role="tabpanel">

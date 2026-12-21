@@ -22,6 +22,7 @@ const MAX_FILE_BYTES = 900 * 1024;
 const MAX_PDF_BYTES = 30 * 1024 * 1024;
 const PDF_WORKER_CDN = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
 const QUIZ_XP = 15;
+const QUIZ_STATS_PREFIX = "studyhub_quiz_stats_";
 const MOCK_SIZE = 40;
 const LETTERS = ["A", "B", "C", "D"];
 const TOAST_ICONS = { success: "✅", error: "⚠️", info: "ℹ️", xp: "⭐" };
@@ -65,6 +66,9 @@ const state = {
   solvedQuizIds: new Set(),
   flashChapter: "all",
   quiz: { questions: [], index: 0, correct: 0, xp: 0, answers: {} },
+  quizStats: {},
+  quizChart: null,
+  analyticsOpen: false,
   parsed: null,
   cards: [],
   mySubjects: [],
@@ -463,8 +467,10 @@ function openSubject(subject) {
     state.flashChapter = "all";
     state.cards = [...state.parsed.flashcards];
     state.flashcardIndex = 0;
+    state.quizStats = loadQuizStats(subject.id);
     populateChapterSelects();
     resetQuiz();
+    renderQuizAnalytics();
     const search = $("outline-search-input");
     if (search) {
       search.value = "";
@@ -481,6 +487,9 @@ function closeWorkspace() {
   state.parsed = null;
   state.cards = [];
   state.flashcardIndex = 0;
+  state.quizStats = {};
+  destroyQuizChart();
+  toggleQuizAnalytics(false);
   show($("workspace-content"), false);
   show($("workspace-empty"), true);
   document.querySelectorAll(".subject-item.is-active").forEach((el) => el.classList.remove("is-active"));
@@ -878,6 +887,7 @@ async function answerQuiz(idx) {
   if (ok) {
     qz.correct++;
   }
+  recordQuizStat(q.chapterId, ok);
   updateQuizProgress();
   renderQuizNav();
 
@@ -904,6 +914,359 @@ function nextQuiz() {
   show($("quiz-result"), true);
   setText($("quiz-result-emoji"), pct >= 80 ? "🏆" : pct >= 50 ? "👍" : "💪");
   setText($("quiz-result-text"), `Đúng ${qz.correct} / ${total} câu (${pct}%) · Nhận được +${qz.xp} XP`);
+  if (Object.keys(state.quizStats).length) {
+    toggleQuizAnalytics(true);
+  }
+}
+
+function loadQuizStats(subjectId) {
+  if (!subjectId) {
+    return {};
+  }
+  try {
+    const raw = localStorage.getItem(`${QUIZ_STATS_PREFIX}${subjectId}`);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveQuizStats(subjectId, stats) {
+  if (!subjectId) {
+    return;
+  }
+  try {
+    if (Object.keys(stats).length) {
+      localStorage.setItem(`${QUIZ_STATS_PREFIX}${subjectId}`, JSON.stringify(stats));
+    } else {
+      localStorage.removeItem(`${QUIZ_STATS_PREFIX}${subjectId}`);
+    }
+  } catch {}
+}
+
+function destroyQuizChart() {
+  if (state.quizChart) {
+    state.quizChart.destroy();
+    state.quizChart = null;
+  }
+}
+
+function recordQuizStat(chapterId, ok) {
+  if (!state.currentSubject || !chapterId) {
+    return;
+  }
+  const cur = state.quizStats[chapterId] || { correct: 0, wrong: 0 };
+  if (ok) {
+    cur.correct += 1;
+  } else {
+    cur.wrong += 1;
+  }
+  state.quizStats[chapterId] = cur;
+  saveQuizStats(state.currentSubject.id, state.quizStats);
+  renderQuizAnalytics();
+}
+
+function getAnalyticsRows() {
+  const chapters = state.parsed?.chapters || [];
+  const rows = [];
+  const used = new Set();
+
+  for (const ch of chapters) {
+    const stat = state.quizStats[ch.id];
+    const correct = Number(stat?.correct || 0);
+    const wrong = Number(stat?.wrong || 0);
+    const done = correct + wrong;
+    if (done > 0) {
+      used.add(ch.id);
+      rows.push({
+        chapterId: ch.id,
+        title: ch.title,
+        done,
+        correct,
+        wrong,
+        pct: Math.round((correct / done) * 100),
+        canRetry: ch.quizCount > 0
+      });
+    }
+  }
+
+  for (const [id, stat] of Object.entries(state.quizStats)) {
+    if (used.has(id)) {
+      continue;
+    }
+    const correct = Number(stat?.correct || 0);
+    const wrong = Number(stat?.wrong || 0);
+    const done = correct + wrong;
+    if (done > 0) {
+      rows.push({
+        chapterId: id,
+        title: chapterTitle(id) || id,
+        done,
+        correct,
+        wrong,
+        pct: Math.round((correct / done) * 100),
+        canRetry: false
+      });
+    }
+  }
+  return rows;
+}
+
+function getThemeChartPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const dark = Boolean($("theme-toggle")?.checked || document.documentElement.dataset.theme === "dark");
+  return {
+    text: cs.getPropertyValue("--text-primary").trim() || (dark ? "#f8fafc" : "#0f172a"),
+    muted: cs.getPropertyValue("--text-secondary").trim() || (dark ? "#cbd5e1" : "#475569"),
+    grid: cs.getPropertyValue("--border-color").trim() || (dark ? "#1f2937" : "#e2e8f0"),
+    surface: cs.getPropertyValue("--bg-surface").trim() || (dark ? "#111827" : "#ffffff"),
+    weak: dark ? "#f87171" : "#ef4444",
+    mid: dark ? "#fbbf24" : "#f59e0b",
+    strong: dark ? "#34d399" : "#10b981",
+    wrongBar: dark ? "rgba(251, 146, 60, 0.8)" : "rgba(234, 88, 12, 0.78)"
+  };
+}
+
+function shortLabel(text, maxLen = 28) {
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1).trim()}…` : text;
+}
+
+function renderQuizChart(rows) {
+  const canvas = $("quiz-analytics-chart");
+  const wrap = $("quiz-chart-wrap");
+  if (!canvas || !wrap || !state.analyticsOpen || !rows.length || typeof window.Chart !== "function") {
+    if (!rows.length) {
+      destroyQuizChart();
+    }
+    return;
+  }
+
+  wrap.style.height = `${Math.max(220, rows.length * 54 + 68)}px`;
+  const p = getThemeChartPalette();
+  const labels = rows.map((r) => shortLabel(r.title));
+  const pctData = rows.map((r) => r.pct);
+  const wrongData = rows.map((r) => r.wrong);
+  const pctColors = rows.map((r) => (r.pct < 50 ? p.weak : r.pct >= 80 ? p.strong : p.mid));
+  const maxWrong = Math.max(4, ...wrongData);
+
+  const options = {
+    indexAxis: "y",
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: {
+        position: "bottom",
+        labels: { color: p.text, boxWidth: 12, padding: 14, font: { family: "Inter, sans-serif", size: 12, weight: "600" } }
+      },
+      tooltip: {
+        backgroundColor: p.surface,
+        titleColor: p.text,
+        bodyColor: p.muted,
+        borderColor: p.grid,
+        borderWidth: 1,
+        padding: 10,
+        callbacks: {
+          title: (items) => {
+            const idx = items[0]?.dataIndex ?? 0;
+            return rows[idx]?.title || "";
+          },
+          label: (ctx) => {
+            const r = rows[ctx.dataIndex];
+            if (!r) {
+              return "";
+            }
+            if (ctx.datasetIndex === 0) {
+              return ` Tỷ lệ đúng: ${r.pct}% (${r.correct}/${r.done} câu)`;
+            }
+            return ` Số câu sai: ${r.wrong} câu`;
+          }
+        }
+      }
+    },
+    scales: {
+      y: {
+        ticks: { color: p.text, font: { family: "Inter, sans-serif", size: 12, weight: "500" } },
+        grid: { display: false }
+      },
+      x: {
+        position: "bottom",
+        min: 0,
+        max: 100,
+        title: { display: true, text: "Tỷ lệ chính xác (%)", color: p.muted, font: { size: 11.5 } },
+        ticks: { color: p.muted, callback: (v) => `${v}%` },
+        grid: { color: p.grid }
+      },
+      xWrong: {
+        position: "top",
+        min: 0,
+        suggestedMax: maxWrong,
+        title: { display: true, text: "Số câu làm sai", color: p.muted, font: { size: 11.5 } },
+        ticks: { color: p.muted, stepSize: 1, precision: 0 },
+        grid: { drawOnChartArea: false }
+      }
+    }
+  };
+
+  if (state.quizChart) {
+    state.quizChart.data.labels = labels;
+    state.quizChart.data.datasets[0].data = pctData;
+    state.quizChart.data.datasets[0].backgroundColor = pctColors;
+    state.quizChart.data.datasets[1].data = wrongData;
+    state.quizChart.data.datasets[1].backgroundColor = p.wrongBar;
+    state.quizChart.options = options;
+    state.quizChart.update("active");
+    return;
+  }
+
+  state.quizChart = new window.Chart(canvas, {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "Tỷ lệ đúng (%)",
+          data: pctData,
+          backgroundColor: pctColors,
+          borderRadius: 6,
+          barThickness: 16,
+          xAxisID: "x"
+        },
+        {
+          label: "Số câu sai",
+          data: wrongData,
+          backgroundColor: p.wrongBar,
+          borderRadius: 6,
+          barThickness: 12,
+          xAxisID: "xWrong"
+        }
+      ]
+    },
+    options
+  });
+}
+
+function renderQuizAnalytics() {
+  const rows = getAnalyticsRows();
+  const hasData = rows.length > 0;
+  show($("quiz-analytics-empty"), !hasData);
+  show($("quiz-analytics-body"), hasData);
+  show($("btn-quiz-reset-stats"), hasData);
+
+  if (!hasData) {
+    setText($("quiz-analytics-summary"), "Chưa có dữ liệu làm bài.");
+    destroyQuizChart();
+    return;
+  }
+
+  const totalDone = rows.reduce((sum, r) => sum + r.done, 0);
+  const totalCorrect = rows.reduce((sum, r) => sum + r.correct, 0);
+  const totalWrong = rows.reduce((sum, r) => sum + r.wrong, 0);
+  const overallPct = Math.round((totalCorrect / totalDone) * 100);
+  const weakCount = rows.filter((r) => r.pct < 50).length;
+  const weakNote = weakCount ? ` · ⚠️ ${weakCount} chương cần ôn gấp` : "";
+  setText($("quiz-analytics-summary"), `Tổng đã làm: ${totalDone} câu · Đúng: ${totalCorrect} (${overallPct}%) · Sai: ${totalWrong}${weakNote}`);
+
+  const tbody = $("quiz-stats-tbody");
+  if (tbody) {
+    tbody.replaceChildren();
+    for (const r of rows) {
+      const tr = document.createElement("tr");
+
+      const tdName = document.createElement("td");
+      const nameWrap = document.createElement("div");
+      nameWrap.className = "quiz-chapter-cell";
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = r.title;
+      nameWrap.appendChild(nameSpan);
+      if (r.pct < 50) {
+        const tag = document.createElement("span");
+        tag.className = "quiz-weak-tag";
+        tag.textContent = "Cần ôn gấp";
+        nameWrap.appendChild(tag);
+      }
+      tdName.appendChild(nameWrap);
+
+      const tdDone = document.createElement("td");
+      tdDone.textContent = String(r.done);
+
+      const tdCorrect = document.createElement("td");
+      tdCorrect.className = "quiz-stat-correct";
+      tdCorrect.textContent = String(r.correct);
+
+      const tdWrong = document.createElement("td");
+      tdWrong.className = "quiz-stat-wrong";
+      tdWrong.textContent = String(r.wrong);
+
+      const tdPct = document.createElement("td");
+      const pill = document.createElement("span");
+      pill.className = `accuracy-pill ${r.pct < 50 ? "is-weak" : r.pct >= 80 ? "is-strong" : "is-mid"}`;
+      pill.textContent = `${r.pct}%`;
+      tdPct.appendChild(pill);
+
+      const tdAct = document.createElement("td");
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn btn-secondary btn-sm quiz-retry-chapter-btn";
+      retryBtn.dataset.chapterId = r.chapterId;
+      retryBtn.textContent = "Luyện lại chương này";
+      retryBtn.disabled = !r.canRetry;
+      tdAct.appendChild(retryBtn);
+
+      tr.append(tdName, tdDone, tdCorrect, tdWrong, tdPct, tdAct);
+      tbody.appendChild(tr);
+    }
+  }
+
+  renderQuizChart(rows);
+}
+
+function toggleQuizAnalytics(force) {
+  const sec = $("quiz-analytics");
+  const btn = $("btn-quiz-analytics");
+  if (!sec) {
+    return;
+  }
+  const open = typeof force === "boolean" ? force : !state.analyticsOpen;
+  state.analyticsOpen = open;
+  show(sec, open);
+  if (btn) {
+    btn.classList.toggle("is-active", open);
+    btn.setAttribute("aria-expanded", String(open));
+    btn.textContent = open ? "📊 Ẩn phân tích điểm yếu" : "📊 Xem phân tích điểm yếu từng chương";
+  }
+  if (open) {
+    renderQuizAnalytics();
+  }
+}
+
+function retryChapterFromStats(chapterId) {
+  const select = $("quiz-chapter-select");
+  if (!select || !chapterId) {
+    return;
+  }
+  const hasOpt = Array.from(select.options).some((opt) => opt.value === chapterId);
+  if (!hasOpt) {
+    showToast("Chương này không có đủ câu hỏi để luyện lại.", "error");
+    return;
+  }
+  select.value = chapterId;
+  startQuiz(true);
+  $("quiz-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function resetQuizStats() {
+  if (!state.currentSubject) {
+    return;
+  }
+  if (!confirm("Xóa toàn bộ thống kê đúng/sai từng chương của môn học này?")) {
+    return;
+  }
+  state.quizStats = {};
+  saveQuizStats(state.currentSubject.id, state.quizStats);
+  renderQuizAnalytics();
+  showToast("Đã xóa thống kê trắc nghiệm của môn này.", "info", 2000);
 }
 
 function handleQuizKey(e) {
@@ -1542,6 +1905,19 @@ function bindEvents() {
 
   on($("quiz-chapter-select"), "change", () => startQuiz(true));
   on($("btn-quiz-start"), "click", () => startQuiz(true));
+  on($("btn-quiz-analytics"), "click", () => toggleQuizAnalytics());
+  on($("btn-quiz-reset-stats"), "click", resetQuizStats);
+  on($("quiz-stats-tbody"), "click", (e) => {
+    const btn = e.target.closest(".quiz-retry-chapter-btn");
+    if (btn && btn.dataset.chapterId) {
+      retryChapterFromStats(btn.dataset.chapterId);
+    }
+  });
+  on($("theme-toggle"), "change", () => {
+    if (state.analyticsOpen) {
+      renderQuizAnalytics();
+    }
+  });
   on($("btn-quiz-restart"), "click", () => startQuiz(true));
   on($("btn-quiz-prev"), "click", prevQuiz);
   on($("btn-quiz-next"), "click", nextQuiz);
