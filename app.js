@@ -27,15 +27,15 @@ const QUIZ_XP = 15;
 const QUIZ_STATS_PREFIX = "studyhub_quiz_stats_";
 const AI_QUIZ_CACHE_PREFIX = "studyhub_ai_quiz_";
 const LETTERS = ["A", "B", "C", "D"];
-const QUIZ_AI_PROMPT = `Bạn là giảng viên đại học và chuyên gia ra đề thi trắc nghiệm. Hãy phân tích kỹ nội dung chương học dưới đây và biên soạn bộ câu hỏi trắc nghiệm khách quan sắc sảo.
+const QUIZ_AI_PROMPT = `Bạn là giảng viên đại học và chuyên gia ra đề thi trắc nghiệm. Hãy phân tích kỹ TỪNG ĐỀ MỤC, bảng biểu, công thức và khái niệm cốt lõi trong nội dung chương dưới đây. Đảm bảo mỗi ý quan trọng / mỗi mục con đều có ít nhất 1 câu hỏi kiểm tra chuyên sâu (không bỏ sót phần cuối chương, không sinh câu hỏi hời hợt).
 
 QUY TẮC BẮT BUỘC:
 1. Chỉ trả về DUY NHẤT một mảng JSON thuần túy (tuyệt đối KHÔNG bọc markdown \`\`\`json, KHÔNG thêm lời dẫn hay văn bản ngoài JSON) theo đúng cấu trúc:
 [{"question": "...", "options": ["...", "...", "...", "..."], "answerIndex": 0, "explanation": "..."}]
 ("options" gồm đúng 4 đáp án A, B, C, D không lặp lại tiền tố "A.", "B.", "C.", "D." ở đầu chuỗi; "answerIndex" là số nguyên 0, 1, 2 hoặc 3 chỉ đáp án đúng).
-2. Tự đánh giá độ khó & lượng kiến thức: Tự cân đối độ dày, mật độ khái niệm và mức độ quan trọng của chương để quyết định số lượng câu hỏi vừa vặn nhất — bao quát đủ các ý cốt lõi để ôn thi hiệu quả, tuyệt đối không sinh dàn trải quá nhiều câu.
+2. Tự động điều chỉnh số lượng câu hỏi tỷ lệ thuận với lượng kiến thức thực tế: Chương ngắn khoảng 8–12 câu; chương dài và nhiều kiến thức chuyên sâu có thể lên tới 18–25 câu để bao quát trọn vẹn toàn bộ đề mục, bảng biểu, công thức và mục con đến tận cuối chương.
 3. Tự động khớp ngôn ngữ: Tài liệu tiếng Anh thì viết câu hỏi, 4 đáp án và lời giải thích hoàn toàn bằng tiếng Anh; tiếng Việt thì dùng hoàn toàn tiếng Việt (tương tự với các ngôn ngữ khác).
-4. Chất lượng chuẩn đề thi: Tập trung 100% vào kiến thức bản chất, so sánh, nguyên lý, công thức và các điểm dễ nhầm lẫn có khả năng ra thi cao; 4 đáp án A, B, C, D ngắn gọn, có tính gây nhiễu hợp lý, kèm lời giải thích súc tích.`;
+4. Chất lượng chuẩn đề thi: Tập trung 100% vào kiến thức bản chất, so sánh, nguyên lý, công thức và các điểm dễ nhầm lẫn có khả năng ra thi cao; 4 đáp án A, B, C, D ngắn gọn, có tính gây nhiễu hợp lý, kèm lời giải thích súc tích, rõ ràng.`;
 const TOAST_ICONS = { success: "✅", error: "⚠️", info: "ℹ️", xp: "⭐" };
 
 const $ = (id) => document.getElementById(id);
@@ -947,6 +947,7 @@ async function generateAiQuizForChapter(subject, chapter, signal) {
       contents: [{ role: "user", parts: [{ text: userContent }] }],
       generationConfig: {
         temperature: 0.3,
+        maxOutputTokens: 8192,
         responseMimeType: "application/json"
       }
     },
