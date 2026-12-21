@@ -1784,6 +1784,91 @@ code {
   border-top: 1px solid var(--border-color);
 }
 
+/* Guide Modal */
+.btn-guide {
+  gap: 5px;
+}
+
+.guide-modal-dialog {
+  max-width: 680px;
+}
+
+.guide-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.guide-card--xp {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.guide-card-title {
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.guide-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.guide-list strong {
+  color: var(--text-primary);
+}
+
+.guide-xp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.guide-xp-badge--high {
+  background: var(--warning-soft);
+  border-color: var(--gold-border);
+  color: var(--warning);
+}
+
+.guide-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+@media (max-width: 600px) {
+  .btn-guide span:last-child {
+    display: none;
+  }
+
+  .btn-guide {
+    padding: 6px 8px;
+  }
+}
+
 /* Animations */
 @keyframes auroraDrift {
   0% {

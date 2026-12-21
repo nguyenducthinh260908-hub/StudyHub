@@ -114,6 +114,11 @@
           </div>
         </div>
 
+        <button type="button" id="btn-guide-modal" class="btn btn-secondary btn-sm btn-guide" title="Hướng dẫn & Luật">
+          <span aria-hidden="true">❓</span>
+          <span>Hướng dẫn</span>
+        </button>
+
         <label for="theme-toggle" class="icon-btn theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
@@ -499,6 +504,48 @@
           <button type="submit" id="btn-save-subject" class="btn btn-primary">Lưu bộ đề</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="guide-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-dialog guide-modal-dialog">
+      <div class="modal-header">
+        <h2 id="guide-modal-title" class="modal-title">❓ Hướng dẫn &amp; Luật StudyHub</h2>
+        <button type="button" id="btn-close-guide" class="icon-btn" aria-label="Đóng hộp thoại hướng dẫn">×</button>
+      </div>
+
+      <div class="guide-body">
+        <section class="guide-card">
+          <h3 class="guide-card-title">🚀 1. Cách sử dụng nhanh (3 bước)</h3>
+          <ol class="guide-list guide-list--steps">
+            <li>Bấm <code>+ Thêm tài liệu</code> ở cột trái → tải lên file <code>.md</code>, <code>.txt</code>, <code>.pdf</code> hoặc dán trực tiếp nội dung bài giảng.</li>
+            <li>Chuyển đổi qua lại giữa 4 chế độ học: <strong>Đề cương</strong> (đọc &amp; tìm kiếm), <strong>Flashcard</strong> (lật thẻ ghi nhớ), <strong>Che từ khóa</strong> (tự điền thuật ngữ) và <strong>Trắc nghiệm</strong> (luyện đề từng chương &amp; xem biểu đồ điểm yếu).</li>
+            <li>Bấm vào biểu tượng <strong>StudyBot</strong> ở góc phải (nhập API Key Google AI Studio miễn phí) hoặc <strong>bôi đen bất kỳ đoạn chữ nào</strong> để hỏi AI giải thích trực tiếp.</li>
+          </ol>
+        </section>
+
+        <section class="guide-card">
+          <h3 class="guide-card-title">📝 2. Mẹo định dạng file <code>.md</code> để tách câu hỏi chuẩn nhất</h3>
+          <ul class="guide-list">
+            <li>Dùng <code>#</code> hoặc <code>## Chương...</code> để chia chương tự động.</li>
+            <li>Dùng cú pháp <code>- **Thuật ngữ**: Giải thích</code> hoặc bảng biểu <code>| Cột 1 | Cột 2 |</code> để hệ thống sinh Flashcard và Trắc nghiệm sắc nét nhất.</li>
+            <li>Dùng dấu <code>**từ khóa**</code> cho các ý quan trọng cần che chữ.</li>
+          </ul>
+        </section>
+
+        <section class="guide-card guide-card--xp">
+          <h3 class="guide-card-title">🏆 3. Luật tính điểm XP &amp; Bảng xếp hạng (Leaderboard)</h3>
+          <ul class="guide-list">
+            <li>Bấm <strong>"Đã thuộc"</strong> 1 thẻ Flashcard hoặc mở đúng 1 từ khóa bị che: <span class="guide-xp-badge">+10 XP</span></li>
+            <li>Trả lời đúng 1 câu Trắc nghiệm: <span class="guide-xp-badge guide-xp-badge--high">+15 XP</span></li>
+            <li><strong>Quy tắc công bằng:</strong> Mỗi thẻ/câu hỏi chỉ được cộng điểm <strong>1 lần duy nhất</strong> để chống spam cày điểm ảo; bảng xếp hạng cập nhật realtime Top 20 sinh viên chăm chỉ nhất.</li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="guide-footer">
+        <button type="button" id="btn-done-guide" class="btn btn-primary btn-sm">Đã hiểu</button>
+      </div>
     </div>
   </div>
 

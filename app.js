@@ -1085,6 +1085,23 @@ function isModalOpen() {
   return Boolean(modal && modal.classList.contains("is-open"));
 }
 
+function openGuideModal() {
+  const modal = $("guide-modal");
+  modal?.classList.add("is-open");
+  modal?.classList.remove("is-hidden");
+}
+
+function closeGuideModal() {
+  const modal = $("guide-modal");
+  modal?.classList.remove("is-open");
+  modal?.classList.add("is-hidden");
+}
+
+function isGuideModalOpen() {
+  const modal = $("guide-modal");
+  return Boolean(modal && modal.classList.contains("is-open"));
+}
+
 function setModalError(msg) {
   const el = $("modal-error");
   setText(el, msg);
@@ -1452,12 +1469,18 @@ async function handleDeleteSubject() {
 }
 
 function handleGlobalKeydown(e) {
-  if (e.key === "Escape" && isModalOpen()) {
-    closeModal();
-    return;
+  if (e.key === "Escape") {
+    if (isGuideModalOpen()) {
+      closeGuideModal();
+      return;
+    }
+    if (isModalOpen()) {
+      closeModal();
+      return;
+    }
   }
   const tag = document.activeElement?.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isModalOpen()) {
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isModalOpen() || isGuideModalOpen()) {
     return;
   }
   if (state.currentSubject && state.activeTab === "quiz") {
@@ -1539,6 +1562,15 @@ function bindEvents() {
   on($("cloze-content"), "keydown", handleClozeKeydown);
   on($("btn-cloze-reveal-all"), "click", revealAllCloze);
   on($("btn-cloze-reset"), "click", resetCloze);
+
+  on($("btn-guide-modal"), "click", openGuideModal);
+  on($("btn-close-guide"), "click", closeGuideModal);
+  on($("btn-done-guide"), "click", closeGuideModal);
+  on($("guide-modal"), "click", (e) => {
+    if (e.target === e.currentTarget) {
+      closeGuideModal();
+    }
+  });
 
   on($("btn-close-modal"), "click", closeModal);
   on($("btn-cancel-modal"), "click", closeModal);
