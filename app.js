@@ -64,7 +64,7 @@ const state = {
   solvedClozeIds: new Set(),
   solvedQuizIds: new Set(),
   flashChapter: "all",
-  quiz: { questions: [], index: 0, correct: 0, xp: 0, answered: false },
+  quiz: { questions: [], index: 0, correct: 0, xp: 0, answers: {} },
   parsed: null,
   cards: [],
   mySubjects: [],
@@ -719,7 +719,7 @@ function chapterTitle(id) {
 }
 
 function resetQuiz() {
-  state.quiz = { questions: [], index: 0, correct: 0, xp: 0, answered: false };
+  state.quiz = { questions: [], index: 0, correct: 0, xp: 0, answers: {} };
   const available = Boolean($("quiz-chapter-select")?.options.length);
   show($("quiz-filter"), available);
   show($("quiz-empty"), !available);
@@ -739,7 +739,7 @@ function startQuiz(announce = false) {
     showToast("Chưa đủ dữ liệu để tạo câu hỏi cho phần này.", "error");
     return;
   }
-  state.quiz = { questions, index: 0, correct: 0, xp: 0, answered: false };
+  state.quiz = { questions, index: 0, correct: 0, xp: 0, answers: {} };
   show($("quiz-idle"), false);
   show($("quiz-result"), false);
   show($("quiz-stage"), true);
@@ -749,17 +749,92 @@ function startQuiz(announce = false) {
   }
 }
 
-function renderQuestion() {
+function renderQuizNav() {
+  const grid = $("quiz-nav-grid");
+  if (!grid) {
+    return;
+  }
   const qz = state.quiz;
-  const q = qz.questions[qz.index];
-  const total = qz.questions.length;
-  qz.answered = false;
+  grid.replaceChildren();
+  qz.questions.forEach((q, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "quiz-nav-item";
+    btn.dataset.index = String(i);
+    btn.textContent = String(i + 1);
+    const chosen = qz.answers[i];
+    if (chosen !== undefined) {
+      btn.classList.add(chosen === q.answerIndex ? "is-correct" : "is-wrong");
+    }
+    if (i === qz.index) {
+      btn.classList.add("is-current");
+      btn.setAttribute("aria-current", "true");
+    }
+    grid.appendChild(btn);
+  });
+  grid.querySelector(".quiz-nav-item.is-current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function updateQuizProgress() {
+  const qz = state.quiz;
+  const total = qz.questions.length || 1;
+  const answeredCount = Object.keys(qz.answers).length;
   setText($("quiz-progress"), `Câu ${qz.index + 1} / ${total}`);
   setText($("quiz-score"), `Đúng: ${qz.correct}`);
   const fill = $("quiz-progress-fill");
   if (fill) {
-    fill.style.width = `${(qz.index / total) * 100}%`;
+    fill.style.width = `${(answeredCount / total) * 100}%`;
   }
+}
+
+function applyQuizFeedback(q, chosen, fresh = false) {
+  const ok = chosen === q.answerIndex;
+  document.querySelectorAll("#quiz-options .quiz-option").forEach((btn, i) => {
+    btn.disabled = true;
+    btn.classList.remove("is-correct", "is-wrong", "is-dim");
+    if (i === q.answerIndex) {
+      btn.classList.add("is-correct");
+    } else if (i === chosen) {
+      btn.classList.add("is-wrong");
+    } else {
+      btn.classList.add("is-dim");
+    }
+  });
+  const title = document.createElement("strong");
+  if (ok) {
+    title.textContent = fresh ? `✅ Chính xác! +${QUIZ_XP} XP` : "✅ Chính xác! (câu này đã được tính điểm trước đó)";
+  } else {
+    title.textContent = `❌ Chưa đúng. Đáp án đúng là ${LETTERS[q.answerIndex]}.`;
+  }
+  const note = document.createElement("span");
+  note.textContent = q.explanation;
+  const fb = $("quiz-feedback");
+  if (fb) {
+    fb.className = `quiz-feedback ${ok ? "is-correct" : "is-wrong"}`;
+    fb.replaceChildren(title, note);
+    show(fb, true);
+    renderMath(note);
+  }
+}
+
+function goToQuiz(index) {
+  const qz = state.quiz;
+  if (index < 0 || index >= qz.questions.length) {
+    return;
+  }
+  qz.index = index;
+  renderQuestion();
+}
+
+function renderQuestion() {
+  const qz = state.quiz;
+  const q = qz.questions[qz.index];
+  if (!q) {
+    return;
+  }
+  const chosen = qz.answers[qz.index];
+  const last = qz.index === qz.questions.length - 1;
+  updateQuizProgress();
   setText($("quiz-chapter-tag"), chapterTitle(q.chapterId));
   setText($("quiz-question"), q.question);
   renderMath($("quiz-question"));
@@ -770,67 +845,57 @@ function renderQuestion() {
     optText.textContent = q.options[i];
     renderMath(optText);
   });
-  show($("quiz-feedback"), false);
-  show($("btn-quiz-next"), false);
-  $("quiz-stage")?.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 260 });
+  if (chosen !== undefined) {
+    applyQuizFeedback(q, chosen, false);
+  } else {
+    show($("quiz-feedback"), false);
+  }
+  const prevBtn = $("btn-quiz-prev");
+  if (prevBtn) {
+    prevBtn.disabled = qz.index === 0;
+  }
+  const nextBtn = $("btn-quiz-next");
+  if (nextBtn) {
+    setText(nextBtn, last ? "Xem kết quả" : "Câu sau →");
+    show(nextBtn, true);
+  }
+  renderQuizNav();
+  $("quiz-stage")?.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 220 });
 }
 
 async function answerQuiz(idx) {
   const qz = state.quiz;
   const q = qz.questions[qz.index];
-  if (!q || qz.answered || !state.currentSubject) {
+  if (!q || qz.answers[qz.index] !== undefined || !state.currentSubject) {
     return;
   }
-  qz.answered = true;
+  qz.answers[qz.index] = idx;
   const ok = idx === q.answerIndex;
   const key = `${state.currentSubject.id}:${q.itemId}`;
   const fresh = ok && !state.solvedQuizIds.has(key);
 
-  document.querySelectorAll("#quiz-options .quiz-option").forEach((btn, i) => {
-    btn.disabled = true;
-    if (i === q.answerIndex) {
-      btn.classList.add("is-correct");
-    } else if (i === idx) {
-      btn.classList.add("is-wrong");
-    } else {
-      btn.classList.add("is-dim");
-    }
-  });
-
-  const title = document.createElement("strong");
-  if (ok) {
-    title.textContent = fresh ? `✅ Chính xác! +${QUIZ_XP} XP` : "✅ Chính xác! (câu này đã được tính điểm trước đó)";
-  } else {
-    title.textContent = `❌ Chưa đúng. Đáp án đúng là ${LETTERS[q.answerIndex]}.`;
-  }
-  const note = document.createElement("span");
-  note.textContent = q.explanation;
-  const fb = $("quiz-feedback");
-  fb.className = `quiz-feedback ${ok ? "is-correct" : "is-wrong"}`;
-  fb.replaceChildren(title, note);
-  renderMath(note);
-
-  const last = qz.index === qz.questions.length - 1;
-  setText($("btn-quiz-next"), last ? "Xem kết quả" : "Câu tiếp theo →");
-  show($("btn-quiz-next"), true);
-
+  applyQuizFeedback(q, idx, fresh);
   if (ok) {
     qz.correct++;
-    setText($("quiz-score"), `Đúng: ${qz.correct}`);
+  }
+  updateQuizProgress();
+  renderQuizNav();
+
+  if (ok) {
     if (await awardXP(state.solvedQuizIds, key, "Trả lời đúng!", QUIZ_XP)) {
       qz.xp += QUIZ_XP;
     }
   }
 }
 
+function prevQuiz() {
+  goToQuiz(state.quiz.index - 1);
+}
+
 function nextQuiz() {
   const qz = state.quiz;
-  if (!qz.answered) {
-    return;
-  }
   if (qz.index + 1 < qz.questions.length) {
-    qz.index++;
-    renderQuestion();
+    goToQuiz(qz.index + 1);
     return;
   }
   const total = qz.questions.length;
@@ -846,6 +911,8 @@ function handleQuizKey(e) {
   const idx = k.length === 1 ? Math.max("1234".indexOf(k), "abcd".indexOf(k)) : -1;
   if (idx >= 0) {
     answerQuiz(idx);
+  } else if (e.key === "ArrowLeft") {
+    prevQuiz();
   } else if (e.key === "ArrowRight" || (e.key === "Enter" && document.activeElement?.tagName !== "BUTTON")) {
     nextQuiz();
   }
@@ -1453,7 +1520,14 @@ function bindEvents() {
   on($("quiz-chapter-select"), "change", () => startQuiz(true));
   on($("btn-quiz-start"), "click", () => startQuiz(true));
   on($("btn-quiz-restart"), "click", () => startQuiz(true));
+  on($("btn-quiz-prev"), "click", prevQuiz);
   on($("btn-quiz-next"), "click", nextQuiz);
+  on($("quiz-nav-grid"), "click", (e) => {
+    const btn = e.target.closest(".quiz-nav-item");
+    if (btn) {
+      goToQuiz(Number(btn.dataset.index));
+    }
+  });
   on($("quiz-options"), "click", (e) => {
     const btn = e.target.closest(".quiz-option");
     if (btn) {
