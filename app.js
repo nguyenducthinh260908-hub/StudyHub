@@ -960,16 +960,18 @@ async function generateAiQuizForChapter(subject, chapter, signal) {
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const rawMsg = data?.error?.message || "";
+    const detail = rawMsg ? ` (HTTP ${res.status}: ${rawMsg})` : ` (HTTP ${res.status})`;
+    console.error("Gemini Quiz API error:", res.status, data);
     if (res.status === 400 || res.status === 401 || res.status === 403) {
-      throw new Error("Gemini API Key không hợp lệ hoặc bị từ chối truy cập. Hãy kiểm tra lại trong phần Cài đặt StudyBot.");
+      throw new Error(`Gemini API Key không hợp lệ hoặc bị từ chối truy cập${detail}.`);
     }
     if (res.status === 429) {
-      throw new Error("Đã vượt giới hạn lượt gọi Gemini API (Quota). Vui lòng đợi một lát rồi thử lại.");
+      throw new Error(`Đã vượt giới hạn lượt gọi Gemini API (Quota)${detail}. Vui lòng đợi một lát rồi thử lại.`);
     }
     if (res.status >= 500) {
-      throw new Error("Máy chủ Gemini đang bận, vui lòng thử lại sau giây lát.");
+      throw new Error(`Máy chủ Gemini đang bận${detail}, vui lòng thử lại sau giây lát.`);
     }
-    throw new Error(rawMsg ? `Lỗi Gemini API: ${rawMsg}` : "Không thể gọi Gemini API lúc này.");
+    throw new Error(`Lỗi Gemini API${detail}.`);
   }
 
   const parts = data?.candidates?.[0]?.content?.parts || [];

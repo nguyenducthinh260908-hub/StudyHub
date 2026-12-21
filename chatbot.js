@@ -1,6 +1,6 @@
 import { escapeHtml } from "./parser.js";
 
-export const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent";
+export const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent";
 const STORAGE_KEY = "studyhub_gemini_api_key";
 const SYSTEM_RULE = "Bạn là trợ lý ôn thi thông minh. Hãy trả lời ngắn gọn, dễ hiểu bằng tiếng Việt dựa trên tài liệu môn học được cung cấp dưới đây. Nếu ngoài tài liệu thì bổ sung kiến thức chuẩn xác và ghi chú rõ.";
 const MAX_HISTORY = 12;
@@ -287,18 +287,20 @@ function resetConversation() {
 
 function resolveApiError(status, errData) {
   const rawMsg = errData?.error?.message || "";
+  const detail = rawMsg ? ` (HTTP ${status}: ${rawMsg})` : ` (HTTP ${status})`;
+  console.error("Gemini API error:", status, errData);
   if (status === 400 || status === 401 || status === 403) {
     if (/api[_ ]?key|permission|unauthenticated|credential/i.test(rawMsg) || status === 401 || status === 403) {
-      return { keyError: true, text: "Gemini API Key không hợp lệ hoặc bị từ chối truy cập. Vui lòng kiểm tra lại trong mục Cài đặt (⚙️)." };
+      return { keyError: true, text: `Gemini API Key không hợp lệ hoặc bị từ chối truy cập${detail}. Vui lòng kiểm tra lại trong mục Cài đặt (⚙️).` };
     }
   }
   if (status === 429) {
-    return { keyError: false, text: "Đã vượt giới hạn lượt gọi Gemini API (Quota). Vui lòng đợi ít phút rồi thử lại." };
+    return { keyError: false, text: `Đã vượt giới hạn lượt gọi Gemini API (Quota)${detail}. Vui lòng đợi ít phút rồi thử lại.` };
   }
   if (status >= 500) {
-    return { keyError: false, text: "Máy chủ Gemini đang bận, vui lòng thử lại sau giây lát." };
+    return { keyError: false, text: `Máy chủ Gemini đang bận${detail}, vui lòng thử lại sau giây lát.` };
   }
-  return { keyError: false, text: rawMsg ? `Lỗi từ Gemini API: ${rawMsg}` : "Không thể nhận phản hồi từ Gemini API." };
+  return { keyError: false, text: `Lỗi từ Gemini API${detail}.` };
 }
 
 async function sendQuestion(rawQuestion) {
