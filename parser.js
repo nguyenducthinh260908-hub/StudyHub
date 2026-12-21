@@ -36,9 +36,19 @@ const TOP_NUM_HEADING_RE = /^(\d{1,2})\.\s+([A-ZÀ-Ỹ\p{Lu}][^\n]{2,72})$/u;
 const STRUCTURAL_LABEL_RE = /^(?:chương|chapter|phần|bài|mục|chủ\s+đề|slide)\s+(?:\d+|[IVXLCDM]+)$/iu;
 
 const SHORT_OPTION_MAX = 75;
+const QUIZ_OPTION_MAX = 59;
+const QUIZ_QUESTION_MAX = 140;
+const QUIZ_CLOZE_SOURCE_MAX = 100;
+const QUIZ_MAX_CLOZE_RATIO = 0.18;
 const QUIZ_MOCK_SIZE = 40;
 const AUTO_CHUNK_SIZE = 14;
 const BLANK_TOKEN = "_______";
+
+const QUIZ_FLUFF_LABEL_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo|tóm\s*lại|kết\s*luận|tổng\s*kết|mở\s*đầu|giới\s*thiệu|đặt\s*vấn\s*đề|mục\s*tiêu|bài\s*tập|câu\s*hỏi\s*ôn\s*tập)(?:\s*\d+)?$/iu;
+const QUIZ_FLUFF_LINE_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo)\b(?:\s*\d+)?\s*[:：.-]/iu;
+const QUIZ_INTRO_RE = /^(?:trong\s+(?:chương|phần|bài|mục)\s+này|chương\s+này|phần\s+này|bài\s+này|dưới\s+đây\s+là|sau\s+đây\s+là|như\s+(?:đã|ta\s+đã)\s+biết|chúng\s+ta\s+(?:sẽ|cùng)|ta\s+(?:xét|có\s+thể\s+thấy)|xét\s+(?:bài\s+toán|ví\s+dụ|trường\s+hợp)|để\s+hiểu\s+rõ\s+hơn|có\s+thể\s+thấy\s+rằng|cụ\s+thể\s+như\s+sau|bao\s+gồm\s+các\s+(?:ý|mục|phần|bước)\s+sau|các\s+nội\s+dung\s+chính\s+gồm)\b/iu;
+const QUIZ_WEAK_KEYWORD_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|như\s+sau|sau\s+đây|dưới\s+đây|trên\s+đây|hình|bảng|mục|phần|chương|bài|câu|bước|loại|dạng|nhóm|đặc\s+điểm|ưu\s+điểm|nhược\s+điểm|khái\s+niệm|định\s+nghĩa|công\s+thức|ứng\s+dụng|vai\s+trò|ý\s+nghĩa|kết\s+luận|tóm\s*lại)(?:\s*\d+)?$/iu;
+const TRAILING_EXAMPLE_RE = /(?:\s*\((?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa)[^)]*\)|\s*[,;–—-]\s*(?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa)\b.*)$/iu;
 
 const LIGATURES = {
   "\uFB00": "ff",
@@ -991,7 +1001,142 @@ function extractFormulaItems(rawBody, contextLabel) {
   return [];
 }
 
+function isFluffTerm(term) {
+  const clean = plain(term);
+  if (!clean || QUIZ_FLUFF_LABEL_RE.test(clean)) {
+    return true;
+  }
+  const parts = clean.split(/\s+[—–-]\s+/);
+  return parts.some((p) => QUIZ_FLUFF_LABEL_RE.test(p.trim()));
+}
+
+function isFluffSentence(text) {
+  const clean = plain(text);
+  if (!clean || QUIZ_FLUFF_LINE_RE.test(clean) || QUIZ_INTRO_RE.test(clean)) {
+    return true;
+  }
+  return /[:：]\s*$/.test(clean);
+}
+
+function isProtectedMathPos(text, idx) {
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < idx && i < text.length; i++) {
+    if (text[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (!inSingle && text.startsWith("$$", i)) {
+      inDouble = !inDouble;
+      i++;
+      continue;
+    }
+    if (!inDouble && text[i] === "$") {
+      inSingle = !inSingle;
+    }
+  }
+  return inSingle || inDouble;
+}
+
+function truncateClean(text, maxLen) {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) {
+    return clean;
+  }
+  const budget = Math.max(16, maxLen - 3);
+  let cut = budget;
+  while (cut > 12 && isProtectedMathPos(clean, cut)) {
+    cut--;
+  }
+  const slice = clean.slice(0, cut);
+  const commaIdx = slice.lastIndexOf(",");
+  if (commaIdx >= Math.floor(budget * 0.55) && !isProtectedMathPos(clean, commaIdx)) {
+    return `${slice.slice(0, commaIdx).trim()}...`;
+  }
+  const spaceIdx = slice.lastIndexOf(" ");
+  if (spaceIdx >= Math.floor(budget * 0.5)) {
+    return `${slice.slice(0, spaceIdx).trim()}...`;
+  }
+  return `${slice.trim()}...`;
+}
+
+function extractFirstDefinition(text, maxLen = 96) {
+  const cleaned = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!cleaned) {
+    return "";
+  }
+  let inSingle = false;
+  let inDouble = false;
+  let paren = 0;
+  let bracket = 0;
+  let brace = 0;
+  const cuts = [];
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (!inSingle && cleaned.startsWith("$$", i)) {
+      inDouble = !inDouble;
+      i++;
+      continue;
+    }
+    if (!inDouble && ch === "$") {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (inSingle || inDouble) {
+      continue;
+    }
+    if (ch === "(") {
+      paren++;
+    } else if (ch === ")" && paren > 0) {
+      paren--;
+    } else if (ch === "[") {
+      bracket++;
+    } else if (ch === "]" && bracket > 0) {
+      bracket--;
+    } else if (ch === "{") {
+      brace++;
+    } else if (ch === "}" && brace > 0) {
+      brace--;
+    } else if (paren === 0 && bracket === 0 && brace === 0) {
+      if (ch === ";") {
+        cuts.push(i);
+      } else if (ch === "." || ch === "。") {
+        const prev = cleaned[i - 1] || "";
+        const next = cleaned[i + 1] || "";
+        const isDecimal = /\d/.test(prev) && /\d/.test(next);
+        const isEllipsis = prev === "." || next === ".";
+        const isAbbrev = /(?:^|[\s(])(?:vd|tp|st|dr|mr|mrs|vs|v\.v|etc)$/iu.test(cleaned.slice(0, i));
+        if (!isDecimal && !isEllipsis && !isAbbrev && (!next || /\s/.test(next))) {
+          cuts.push(i);
+        }
+      }
+    }
+  }
+
+  let picked = cleaned;
+  for (const idx of cuts) {
+    const candidate = cleaned.slice(0, idx).trim();
+    if (candidate.length >= 12) {
+      picked = candidate;
+      break;
+    }
+  }
+
+  picked = picked.replace(TRAILING_EXAMPLE_RE, "").replace(/[.。;:,]+$/, "").trim();
+  return truncateClean(picked, maxLen);
+}
+
 function extractInlineClozeQuizItems(rawBody, hasLeadingBoldTerm) {
+  const fullText = plain(rawBody);
+  if (fullText.length < 25 || fullText.length >= QUIZ_CLOZE_SOURCE_MAX || isFluffSentence(fullText)) {
+    return [];
+  }
+
   const matches = [];
   let pos = 0;
 
@@ -1011,15 +1156,14 @@ function extractInlineClozeQuizItems(rawBody, hasLeadingBoldTerm) {
     return [];
   }
 
-  const items = [];
-  const fullText = plain(rawBody);
+  let best = null;
   for (let idx = 0; idx < matches.length; idx++) {
     const m = matches[idx];
     if (idx === 0 && hasLeadingBoldTerm && m.start === 0) {
       continue;
     }
     const keyword = plain(m.rawKeyword).replace(/[:：]+$/, "").trim();
-    if (keyword.length < 2 || keyword.length > SHORT_OPTION_MAX) {
+    if (keyword.length < 3 || keyword.length > QUIZ_OPTION_MAX || QUIZ_WEAK_KEYWORD_RE.test(keyword)) {
       continue;
     }
     if (matches.length >= 3) {
@@ -1032,13 +1176,18 @@ function extractInlineClozeQuizItems(rawBody, hasLeadingBoldTerm) {
     }
     const blankedRaw = `${rawBody.slice(0, m.start)}${BLANK_TOKEN}${rawBody.slice(m.end)}`;
     const stem = plain(blankedRaw);
-    const contextOnly = stem.replace(BLANK_TOKEN, "").trim();
-    if (contextOnly.length < 12) {
+    if (stem.split(BLANK_TOKEN).length !== 2) {
       continue;
     }
-    items.push({ front: keyword, back: fullText, stem, kind: "cloze" });
+    const contextOnly = stem.replace(BLANK_TOKEN, "").trim();
+    if (contextOnly.length < 20) {
+      continue;
+    }
+    if (!best || keyword.length > best.front.length) {
+      best = { front: keyword, back: fullText, shortBack: fullText, stem, kind: "cloze" };
+    }
   }
-  return items;
+  return best ? [best] : [];
 }
 
 function extractCards(lines) {
@@ -1200,13 +1349,17 @@ function extractQuizItemsFromLines(lines, baseCards) {
     if (!front || !back || back.includes("\n") || back.includes("•")) {
       continue;
     }
-    if (front.length > SHORT_OPTION_MAX && back.length > SHORT_OPTION_MAX) {
+    if (c.kind !== "formula" && (isFluffTerm(front) || isFluffSentence(back))) {
       continue;
     }
-    if (front.length < 1 || back.length < 1) {
+    const shortBack = c.kind === "formula" ? back : extractFirstDefinition(back, 96);
+    if (!shortBack || (c.kind === "term" && shortBack.length < 6 && !FORMULA_RE.test(shortBack))) {
       continue;
     }
-    items.push({ front, back, kind: c.kind });
+    if (front.length > QUIZ_OPTION_MAX && shortBack.length > QUIZ_OPTION_MAX) {
+      continue;
+    }
+    items.push({ front, back, shortBack, kind: c.kind });
   }
 
   let inCode = false;
@@ -1408,17 +1561,23 @@ function maskTermLeak(text, term) {
     return text;
   }
   const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return String(text ?? "").replace(new RegExp(escaped, "giu"), BLANK_TOKEN);
+  const leadingRe = new RegExp(`^${escaped}\\s+(?:là|được|giúp|có|chính\\s+là)\\s+`, "iu");
+  if (leadingRe.test(text)) {
+    const rest = text.replace(leadingRe, "").trim();
+    return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : text;
+  }
+  return String(text ?? "").replace(new RegExp(escaped, "giu"), "khái niệm này");
 }
 
 function chooseDirection(item, termPool, shortBackPool) {
   if (item.kind === "cloze") {
     return "cloze";
   }
-  const canReverse = item.front.length <= SHORT_OPTION_MAX && !/\?\s*$/.test(item.front) && termPool.length >= 4;
-  const canForward = item.back.length <= SHORT_OPTION_MAX && shortBackPool.length >= 4;
+  const shortBack = item.shortBack || item.back;
+  const canReverse = item.front.length <= QUIZ_OPTION_MAX && !/\?\s*$/.test(item.front) && termPool.length >= 4;
+  const canForward = shortBack.length <= QUIZ_OPTION_MAX && shortBackPool.length >= 4;
 
-  if (item.back.length > SHORT_OPTION_MAX) {
+  if (shortBack.length > QUIZ_OPTION_MAX) {
     return canReverse ? "reverse" : null;
   }
   if (canForward) {
@@ -1476,26 +1635,33 @@ function pickDistractors(correctText, candidates, { chapterId, kind, stemNorm = 
 
 function forwardQuestionText(item) {
   if (item.kind === "qa") {
-    return item.front;
+    return truncateClean(item.front, QUIZ_QUESTION_MAX);
   }
   if (item.kind === "table") {
-    return `Thông tin nào sau đây đúng với "${item.front}"?`;
+    const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 32);
+    return `Thông tin nào đúng về "${t}"?`;
   }
   if (isFormula(item)) {
-    return `Giá trị / biểu thức nào sau đây tương ứng với "${item.front}"?`;
+    const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 40);
+    return `Công thức / giá trị của "${t}" là gì?`;
   }
-  return `"${item.front}" được hiểu đúng nhất là gì?`;
+  const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 24);
+  return `"${t}" là gì?`;
 }
 
 function reverseQuestionText(item) {
-  const masked = maskTermLeak(item.back, item.front);
+  const base = item.shortBack || extractFirstDefinition(item.back, 96);
+  const masked = maskTermLeak(base, item.front);
   if (item.kind === "table") {
-    return `Đặc điểm: "${masked}" tương ứng với mục nào sau đây?`;
+    const desc = truncateClean(masked, QUIZ_QUESTION_MAX - 34);
+    return `"${desc}" là đặc điểm của mục nào?`;
   }
   if (isFormula(item)) {
-    return `Biểu thức / mô tả: "${masked}" tương ứng với khái niệm nào sau đây?`;
+    const desc = truncateClean(masked, QUIZ_QUESTION_MAX - 40);
+    return `"${desc}" là công thức của khái niệm nào?`;
   }
-  return `Mô tả: "${masked}" dùng để chỉ khái niệm / thuật ngữ nào sau đây?`;
+  const desc = truncateClean(masked, QUIZ_QUESTION_MAX - 40);
+  return `"${desc}" là định nghĩa của khái niệm nào?`;
 }
 
 function makeQuestion(item, quiz) {
@@ -1509,14 +1675,19 @@ function makeQuestion(item, quiz) {
   let correct = "";
   let distractors = null;
   let explanation = "";
+  const shortBack = item.shortBack || item.back;
 
   if (dir === "cloze") {
-    question = `Điền từ / cụm từ thích hợp vào chỗ trống:\n"${item.stem}"`;
+    const stem = truncateClean(item.stem, QUIZ_QUESTION_MAX - 24);
+    if (stem.split(BLANK_TOKEN).length !== 2) {
+      return null;
+    }
+    question = `Điền từ thích hợp: "${stem}"`;
     correct = item.front;
     distractors = pickDistractors(correct, termPool, {
       chapterId: item.chapterId,
       kind: "cloze",
-      stemNorm: normalizeAnswer(item.stem)
+      stemNorm: normalizeAnswer(stem)
     });
     explanation = `Từ khóa đúng: ${item.front} — ${item.back}`;
   } else if (dir === "reverse") {
@@ -1524,7 +1695,7 @@ function makeQuestion(item, quiz) {
     correct = item.front;
     const sameBackTerms = new Set(
       quiz.items
-        .filter((o) => normalizeAnswer(o.back) === normalizeAnswer(item.back))
+        .filter((o) => normalizeAnswer(o.shortBack || o.back) === normalizeAnswer(shortBack))
         .map((o) => normalizeAnswer(o.front))
     );
     sameBackTerms.delete(normalizeAnswer(correct));
@@ -1537,11 +1708,11 @@ function makeQuestion(item, quiz) {
     explanation = `${item.front}: ${item.back}`;
   } else {
     question = forwardQuestionText(item);
-    correct = item.back;
+    correct = shortBack;
     const sameFrontBacks = new Set(
       quiz.items
         .filter((o) => normalizeAnswer(o.front) === normalizeAnswer(item.front))
-        .map((o) => normalizeAnswer(o.back))
+        .map((o) => normalizeAnswer(o.shortBack || o.back))
     );
     sameFrontBacks.delete(normalizeAnswer(correct));
     const formulaTag = isFormula(item) ? "formula" : item.kind;
@@ -1550,7 +1721,7 @@ function makeQuestion(item, quiz) {
       kind: formulaTag,
       forbiddenNorms: sameFrontBacks
     });
-    if (!distractors && item.front.length <= SHORT_OPTION_MAX && !/\?\s*$/.test(item.front)) {
+    if (!distractors && item.front.length <= QUIZ_OPTION_MAX && !/\?\s*$/.test(item.front)) {
       question = reverseQuestionText(item);
       correct = item.front;
       distractors = pickDistractors(correct, termPool, {
@@ -1562,7 +1733,7 @@ function makeQuestion(item, quiz) {
     explanation = `${item.front}: ${item.back}`;
   }
 
-  if (!distractors || distractors.length < 3) {
+  if (!distractors || distractors.length < 3 || correct.length > QUIZ_OPTION_MAX || question.length > QUIZ_QUESTION_MAX) {
     return null;
   }
 
@@ -1579,6 +1750,23 @@ function makeQuestion(item, quiz) {
   };
 }
 
+function limitClozeItems(items, limit = null) {
+  const core = shuffle(items.filter((i) => i.kind !== "cloze"));
+  const cloze = shuffle(items.filter((i) => i.kind === "cloze"));
+  if (!core.length) {
+    return typeof limit === "number" && limit > 0 ? cloze.slice(0, limit) : cloze;
+  }
+  if (typeof limit === "number" && limit > 0) {
+    const maxCloze = Math.min(cloze.length, Math.floor(limit * QUIZ_MAX_CLOZE_RATIO));
+    const coreTake = Math.min(core.length, limit - maxCloze);
+    const ratioCap = Math.floor((coreTake * QUIZ_MAX_CLOZE_RATIO) / (1 - QUIZ_MAX_CLOZE_RATIO));
+    const finalCloze = Math.min(maxCloze, ratioCap, limit - coreTake);
+    return shuffle([...core.slice(0, coreTake), ...cloze.slice(0, finalCloze)]);
+  }
+  const ratioCap = Math.floor((core.length * QUIZ_MAX_CLOZE_RATIO) / (1 - QUIZ_MAX_CLOZE_RATIO));
+  return shuffle([...core, ...cloze.slice(0, ratioCap)]);
+}
+
 function buildQuizData(k) {
   const seen = new Set();
   const rawItems = [];
@@ -1587,7 +1775,7 @@ function buildQuizData(k) {
     const sig =
       c.kind === "cloze"
         ? `cloze|${normalizeAnswer(c.front)}|${normalizeAnswer(c.stem)}`
-        : `${normalizeAnswer(c.front)}|${normalizeAnswer(c.back)}`;
+        : `${normalizeAnswer(c.front)}|${normalizeAnswer(c.shortBack || c.back)}`;
     if (seen.has(sig)) {
       continue;
     }
@@ -1597,6 +1785,7 @@ function buildQuizData(k) {
       chapterId: c.chapterId,
       front: c.front,
       back: c.back,
+      shortBack: c.shortBack || c.back,
       stem: c.stem || "",
       kind: c.kind
     });
@@ -1606,7 +1795,7 @@ function buildQuizData(k) {
   const seenTerms = new Set();
   const addTerm = (text, chapterId, kind) => {
     const clean = String(text ?? "").trim();
-    if (clean.length < 2 || clean.length > SHORT_OPTION_MAX || /\?\s*$/.test(clean)) {
+    if (clean.length < 2 || clean.length > QUIZ_OPTION_MAX || /\?\s*$/.test(clean) || isFluffTerm(clean)) {
       return;
     }
     const norm = normalizeAnswer(clean);
@@ -1621,7 +1810,7 @@ function buildQuizData(k) {
   const seenBacks = new Set();
   const addBack = (text, chapterId, kind) => {
     const clean = String(text ?? "").trim();
-    if (clean.length < 1 || clean.length > SHORT_OPTION_MAX) {
+    if (clean.length < 1 || clean.length > QUIZ_OPTION_MAX) {
       return;
     }
     const norm = normalizeAnswer(clean);
@@ -1636,7 +1825,7 @@ function buildQuizData(k) {
     addTerm(it.front, it.chapterId, it.kind);
     if (it.kind !== "cloze") {
       const formulaTag = isFormula(it) ? "formula" : it.kind;
-      addBack(it.back, it.chapterId, formulaTag);
+      addBack(it.shortBack || it.back, it.chapterId, formulaTag);
     }
   }
   for (const card of k.cards) {
@@ -1646,10 +1835,22 @@ function buildQuizData(k) {
   }
 
   const draftQuiz = { items: rawItems, termPool, shortBackPool };
-  const validItems = rawItems.filter((it) => Boolean(makeQuestion(it, draftQuiz)));
+  const validAll = rawItems.filter((it) => Boolean(makeQuestion(it, draftQuiz)));
+
+  const byChapter = new Map();
+  for (const it of validAll) {
+    if (!byChapter.has(it.chapterId)) {
+      byChapter.set(it.chapterId, []);
+    }
+    byChapter.get(it.chapterId).push(it);
+  }
+  const balancedItems = [];
+  for (const list of byChapter.values()) {
+    balancedItems.push(...limitClozeItems(list));
+  }
 
   return {
-    items: validItems,
+    items: balancedItems,
     termPool,
     shortBackPool
   };
@@ -1657,11 +1858,8 @@ function buildQuizData(k) {
 
 export function buildQuiz(quiz, { chapterId = null, limit = null } = {}) {
   const pool = quiz?.items || [];
-  let picked = chapterId && chapterId !== "all" ? pool.filter((i) => i.chapterId === chapterId) : pool;
-  picked = shuffle(picked);
-  if (typeof limit === "number" && limit > 0) {
-    picked = picked.slice(0, limit);
-  }
+  const scoped = chapterId && chapterId !== "all" ? pool.filter((i) => i.chapterId === chapterId) : pool;
+  const picked = limitClozeItems(scoped, limit);
   return picked.map((i) => makeQuestion(i, quiz)).filter(Boolean);
 }
 
