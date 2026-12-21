@@ -65,9 +65,13 @@ const QUIZ_TYPE_LABELS = {
   en: { compare: "Comparison", classify: "Classification", function: "Function", formula: "Formula", definition: "Definition" }
 };
 
-const QUIZ_FLUFF_LABEL_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo|tóm\s*lại|kết\s*luận|tổng\s*kết|mở\s*đầu|giới\s*thiệu|đặt\s*vấn\s*đề|mục\s*tiêu|bài\s*tập|câu\s*hỏi\s*ôn\s*tập)(?:\s*\d+)?$/iu;
-const QUIZ_FLUFF_LINE_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo)\b(?:\s*\d+)?\s*[:：.-]/iu;
-const QUIZ_INTRO_RE = /^(?:trong\s+(?:chương|phần|bài|mục)\s+này|chương\s+này|phần\s+này|bài\s+này|dưới\s+đây\s+là|sau\s+đây\s+là|như\s+(?:đã|ta\s+đã)\s+biết|chúng\s+ta\s+(?:sẽ|cùng)|ta\s+(?:xét|có\s+thể\s+thấy)|xét\s+(?:bài\s+toán|ví\s+dụ|trường\s+hợp)|để\s+hiểu\s+rõ\s+hơn|có\s+thể\s+thấy\s+rằng|cụ\s+thể\s+như\s+sau|bao\s+gồm\s+các\s+(?:ý|mục|phần|bước)\s+sau|các\s+nội\s+dung\s+chính\s+gồm)\b/iu;
+const QUIZ_FLUFF_LABEL_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo|tóm\s*lại|kết\s*luận|tổng\s*kết|mở\s*đầu|giới\s*thiệu|đặt\s*vấn\s*đề|mục\s*tiêu|bài\s*tập|câu\s*hỏi\s*ôn\s*tập|example|note|tip|hint|summary|introduction|overview|conclusion|exercise)(?:\s*\d+)?$/iu;
+const QUIZ_FLUFF_LINE_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo|for\s+example|e\.g\.|note|tip|hint|remark)\b(?:\s*\d+)?\s*[:：.,-]/iu;
+const QUIZ_INTRO_RE = /^(?:trong\s+(?:chương|phần|bài|mục)\s+này|chương\s+này|phần\s+này|bài\s+này|dưới\s+đây\s+là|sau\s+đây\s+là|như\s+(?:đã|ta\s+đã)\s+biết|chúng\s+ta\s+(?:sẽ|cùng)|ta\s+(?:xét|có\s+thể\s+thấy)|xét\s+(?:bài\s+toán|ví\s+dụ|trường\s+hợp)|để\s+hiểu\s+rõ\s+hơn|có\s+thể\s+thấy\s+rằng|cụ\s+thể\s+như\s+sau|bao\s+gồm\s+các\s+(?:ý|mục|phần|bước)\s+sau|các\s+nội\s+dung\s+chính\s+gồm|in\s+this\s+(?:chapter|section|lesson|module)|this\s+(?:chapter|section)\s+(?:covers|introduces|discusses)|as\s+shown\s+below|below\s+are|the\s+following\s+(?:are|lists)|let\s+us\s+consider|we\s+will\s+(?:learn|study|explore))\b/iu;
+const EXAM_PRO_CON_RE = /\b(?:ưu\s*điểm|nhược\s*điểm|hạn\s*chế|lợi\s*ích|ưu\/nhược|pros|cons|advantages?|disadvantages?|limitations?|trade-?offs?)\b/iu;
+const EXAM_PROCESS_RE = /\b(?:quy\s*trình|các\s+bước|bước\s*\d+|giai\s*đoạn|chu\s*trình|trình\s*tự|process|steps?|workflow|stages?|phases?|lifecycle|cycle|pipeline)\b/iu;
+const EXAM_COMPARE_RE = /\b(?:so\s+sánh|khác\s+biệt|khác\s+với|trái\s+ngược|vs\.?|versus|compare|differs?|different|unlike|whereas|contrast)\b/iu;
+const EXAM_FORMULA_RE = /\b(?:công\s*thức|đơn\s*vị|tính\s+toán|formula|equation|units?)\b/iu;
 const QUIZ_WEAK_KEYWORD_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|như\s+sau|sau\s+đây|dưới\s+đây|trên\s+đây|hình|bảng|mục|phần|chương|bài|câu|bước|loại|dạng|nhóm|đặc\s+điểm|ưu\s+điểm|nhược\s+điểm|khái\s+niệm|định\s+nghĩa|công\s+thức|ứng\s+dụng|vai\s+trò|ý\s+nghĩa|kết\s+luận|tóm\s*lại)(?:\s*\d+)?$/iu;
 const TRAILING_EXAMPLE_RE = /(?:\s*\((?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa|e\.g\.|for\s+example|such\s+as)[^)]*\)|\s*[,;–—-]\s*(?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa|e\.g\.|for\s+example)\b.*)$/iu;
 
@@ -1529,6 +1533,22 @@ function extractTableCompareItems(tableLines) {
   const items = [];
   const headCells = header ? header.map((h) => plain(h)) : [];
   const isCriteriaTable = headCells.length >= 3 && COMPARE_HEADER_RE.test(headCells[0]);
+  const tableTraits = [];
+  for (const r of rows) {
+    for (let col = 1; col < r.length; col++) {
+      const colName = !isCriteriaTable && headCells[col] && !COMPARE_HEADER_RE.test(headCells[col])
+        ? cleanOptionText(headCells[col], 34)
+        : "";
+      const raw = cleanOptionText(r[col], QUIZ_OPTION_MAX);
+      if (!raw) {
+        continue;
+      }
+      const trait = raw.length < 10 && colName && `${colName}: ${raw}`.length <= QUIZ_OPTION_MAX ? `${colName}: ${raw}` : raw;
+      if (trait.length >= 4) {
+        tableTraits.push(trait);
+      }
+    }
+  }
 
   if (isCriteriaTable) {
     for (const row of rows) {
@@ -1556,6 +1576,7 @@ function extractTableCompareItems(tableLines) {
           criterion,
           traitA,
           traitB,
+          tableTraits,
           shortBack: traitA,
           back: `${subjectA} (${criterion}): ${traitA} | ${subjectB}: ${traitB}`
         });
@@ -1595,6 +1616,7 @@ function extractTableCompareItems(tableLines) {
         criterion: best.criterion,
         traitA: best.traitA,
         traitB: best.traitB,
+        tableTraits,
         shortBack: best.traitA,
         back: `${subjectA}: ${best.traitA} | ${subjectB}: ${best.traitB}`
       });
@@ -2206,11 +2228,6 @@ function pickDistractors(
     valid.push(c);
   }
 
-  const sameKind = valid.filter((c) => c.kind === kind);
-  const working = sameKind.length >= 4 ? sameKind : valid;
-  const sameChapter = working.filter((c) => c.chapterId === chapterId);
-  const otherChapter = working.filter((c) => c.chapterId !== chapterId);
-
   const rankGroup = (group) =>
     shuffle(group).sort((a, b) => {
       const kindDiffA = a.kind === kind ? 0 : 1;
@@ -2221,16 +2238,27 @@ function pickDistractors(
       return Math.abs(a.text.length - targetLen) - Math.abs(b.text.length - targetLen);
     });
 
-  const ordered = [...rankGroup(sameChapter), ...rankGroup(otherChapter)];
-  const topSlice = shuffle(ordered.slice(0, Math.min(ordered.length, 14))).concat(ordered.slice(14));
-
-  for (const cand of topSlice) {
-    if (canUse(cand.text, cand.norm)) {
-      chosen.push(cand.text);
-      if (chosen.length === 3) {
-        return chosen;
+  const pickFrom = (group) => {
+    const ranked = rankGroup(group);
+    const sliced = shuffle(ranked.slice(0, Math.min(ranked.length, 10))).concat(ranked.slice(10));
+    for (const cand of sliced) {
+      if (canUse(cand.text, cand.norm)) {
+        chosen.push(cand.text);
+        if (chosen.length === 3) {
+          return true;
+        }
       }
     }
+    return false;
+  };
+
+  const sameChapter = valid.filter((c) => c.chapterId === chapterId);
+  const otherChapter = valid.filter((c) => c.chapterId !== chapterId);
+  const sameChSameKind = sameChapter.filter((c) => c.kind === kind);
+  const sameChOtherKind = sameChapter.filter((c) => c.kind !== kind);
+
+  if (pickFrom(sameChSameKind) || pickFrom(sameChOtherKind) || pickFrom(otherChapter)) {
+    return chosen;
   }
   return null;
 }
@@ -2331,7 +2359,7 @@ function makeQuestion(item, quiz) {
       chapterId: item.chapterId,
       kind: "compare",
       forbiddenNorms: sameSubject,
-      preferredTexts: item.traitB ? [item.traitB] : []
+      preferredTexts: [item.traitB, ...shuffle(item.tableTraits || [])].filter(Boolean)
     });
     explanation = item.back;
   } else if (item.kind === "classify") {
@@ -2449,12 +2477,36 @@ function makeQuestion(item, quiz) {
   };
 }
 
+function examFocusScore(item) {
+  const text = `${item.front || ""} ${item.shortBack || ""} ${item.back || ""}`;
+  let score = item.priority || 0;
+  if (EXAM_PRO_CON_RE.test(text)) {
+    score += 4;
+  }
+  if (EXAM_PROCESS_RE.test(text)) {
+    score += 4;
+  }
+  if (item.kind === "compare" || EXAM_COMPARE_RE.test(text)) {
+    score += 4;
+  }
+  if (item.kind === "formula" || FORMULA_RE.test(text) || UNIT_RULE_RE.test(text) || EXAM_FORMULA_RE.test(text)) {
+    score += 4;
+  }
+  return score;
+}
+
 function roundRobinTypes(nonDefItems) {
+  const rankBucket = (list) =>
+    list
+      .map((item) => ({ item, score: examFocusScore(item) + Math.random() * 0.75 }))
+      .sort((a, b) => a.score - b.score)
+      .map((x) => x.item);
+
   const buckets = {
-    compare: shuffle(nonDefItems.filter((i) => i.kind === "compare")),
-    classify: shuffle(nonDefItems.filter((i) => i.kind === "classify")),
-    function: shuffle(nonDefItems.filter((i) => i.kind === "function")),
-    formula: shuffle(nonDefItems.filter((i) => i.kind === "formula"))
+    compare: rankBucket(nonDefItems.filter((i) => i.kind === "compare")),
+    classify: rankBucket(nonDefItems.filter((i) => i.kind === "classify")),
+    function: rankBucket(nonDefItems.filter((i) => i.kind === "function")),
+    formula: rankBucket(nonDefItems.filter((i) => i.kind === "formula"))
   };
   const keys = shuffle(["compare", "classify", "function", "formula"]);
   const out = [];
@@ -2475,7 +2527,7 @@ function balanceQuizItems(items, limit = null) {
   const nonDef = roundRobinTypes(items.filter((i) => i.kind !== "definition" && i.kind !== "cloze"));
   const defs = items
     .filter((i) => i.kind === "definition" || i.kind === "cloze")
-    .map((i) => ({ item: i, score: (i.kind === "definition" ? 10 : 0) + (i.priority || 0) + Math.random() * 0.5 }))
+    .map((i) => ({ item: i, score: (i.kind === "definition" ? 10 : 0) + examFocusScore(i) + Math.random() * 0.5 }))
     .sort((a, b) => b.score - a.score)
     .map((x) => x.item);
 
@@ -2531,6 +2583,7 @@ function buildQuizData(k) {
       criterion: c.criterion || "",
       traitA: c.traitA || "",
       traitB: c.traitB || "",
+      tableTraits: c.tableTraits || [],
       group: c.group || "",
       groupMembers: c.groupMembers || []
     });
