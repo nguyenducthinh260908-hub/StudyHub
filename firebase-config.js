@@ -79,6 +79,7 @@ const mapSubject = (snap) => {
     ownerName: d.ownerName || "Ẩn danh",
     isPublic: d.isPublic === true,
     aiQuizzes: d.aiQuizzes && typeof d.aiQuizzes === "object" ? d.aiQuizzes : {},
+    aiSummary: d.aiSummary && typeof d.aiSummary === "object" ? d.aiSummary : null,
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt)
   };
@@ -222,6 +223,12 @@ export function toggleSubjectPublic(subjectId, isPublic) {
 export function saveSubjectAiQuiz(subjectId, chapterId, quizEntry) {
   return updateDoc(doc(subjectsCol, subjectId), {
     [`aiQuizzes.${chapterId}`]: quizEntry
+  });
+}
+
+export function saveSubjectAiSummary(subjectId, summaryEntry) {
+  return updateDoc(doc(subjectsCol, subjectId), {
+    aiSummary: summaryEntry
   });
 }
 

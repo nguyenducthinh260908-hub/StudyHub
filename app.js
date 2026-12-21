@@ -13,11 +13,12 @@ import {
   updateSubject,
   toggleSubjectPublic,
   saveSubjectAiQuiz,
+  saveSubjectAiSummary,
   deleteSubject,
   subscribeUserSubjects,
   subscribePublicSubjects
 } from "./firebase-config.js";
-import { parseDocument, filterOutlineHtml, normalizeAnswer, normalizeDocumentText } from "./parser.js";
+import { parseDocument, parseOutline, filterOutlineHtml, normalizeAnswer, normalizeDocumentText } from "./parser.js";
 import { initChatbot, syncChatbotSubject, callGeminiWithFallback, MAX_GEMINI_CHARS, getGeminiApiKey, setDefaultGeminiKey } from "./chatbot.js";
 
 const MAX_FILE_BYTES = 900 * 1024;
@@ -26,6 +27,15 @@ const PDF_WORKER_CDN = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/p
 const QUIZ_XP = 15;
 const QUIZ_STATS_PREFIX = "studyhub_quiz_stats_";
 const AI_QUIZ_CACHE_PREFIX = "studyhub_ai_quiz_";
+const AI_SUMMARY_CACHE_PREFIX = "studyhub_ai_summary_";
+const SUMMARY_MAX_CHARS = 20000;
+const SUMMARY_AI_PROMPT = `Bạn là trợ lý học tập và chuyên gia hệ thống hóa kiến thức ôn thi. Hãy đọc kỹ tài liệu dưới đây và viết bản tóm tắt ý chính dạng Markdown thật rõ ràng, súc tích, dễ học thuộc.
+
+QUY TẮC BẮT BUỘC:
+1. Tự động khớp ngôn ngữ của tài liệu gốc: tài liệu tiếng Anh thì tóm tắt hoàn toàn bằng tiếng Anh; tiếng Việt thì tóm tắt hoàn toàn bằng tiếng Việt (tương tự với ngôn ngữ khác).
+2. Hệ thống hóa toàn bộ ý cốt lõi theo từng mục/chương rõ ràng (dùng tiêu đề ##, ###, gạch đầu dòng ngắn gọn, in đậm **từ khóa quan trọng**).
+3. Giữ đầy đủ các định nghĩa quan trọng, công thức toán/khoa học (viết chuẩn KaTeX bằng $$...$$ hoặc $...$) và lập bảng so sánh Markdown (| Tiêu chí | ... |) cho các khái niệm dễ nhầm lẫn.
+4. Không thêm lời chào hay bình luận ngoài nội dung tóm tắt.`;
 const LETTERS = ["A", "B", "C", "D"];
 const QUIZ_AI_PROMPT = `Bạn là giảng viên đại học và chuyên gia ra đề thi trắc nghiệm. Hãy phân tích kỹ TỪNG ĐỀ MỤC, bảng biểu, công thức và khái niệm cốt lõi trong nội dung chương dưới đây. Đảm bảo mỗi ý quan trọng / mỗi mục con đều có ít nhất 1 câu hỏi kiểm tra chuyên sâu (không bỏ sót phần cuối chương, không sinh câu hỏi hời hợt).
 
@@ -79,6 +89,9 @@ const state = {
   quiz: { questions: [], index: 0, correct: 0, xp: 0, answers: {} },
   quizLoading: false,
   quizAbort: null,
+  outlineMode: "raw",
+  summaryLoading: false,
+  summaryAbort: null,
   quizStats: {},
   quizChart: null,
   analyticsOpen: false,
@@ -496,6 +509,7 @@ function openSubject(subject) {
       search.value = "";
     }
     renderOutline();
+    setOutlineMode("raw");
     renderFlashcard();
     renderCloze();
     switchTab(prev && prev.id === subject.id ? state.activeTab : "outline");
@@ -506,6 +520,7 @@ function openSubject(subject) {
 
 function closeWorkspace() {
   abortQuizRequest();
+  abortSummaryRequest();
   state.currentSubject = null;
   state.parsed = null;
   state.cards = [];
@@ -533,6 +548,196 @@ function switchTab(tab) {
   });
   if (tab === "quiz" && !state.quiz.questions.length && !state.quizLoading && $("quiz-chapter-select")?.options.length) {
     startQuiz(false);
+  }
+}
+
+function abortSummaryRequest() {
+  if (state.summaryAbort) {
+    state.summaryAbort.abort();
+    state.summaryAbort = null;
+  }
+  state.summaryLoading = false;
+  const btn = $("btn-outline-resummary");
+  if (btn) {
+    btn.disabled = false;
+  }
+}
+
+function getCachedAiSummary(subject) {
+  if (!subject?.id || !subject?.content?.trim()) {
+    return "";
+  }
+  const hash = hashText(subject.content);
+  const storageKey = `${AI_SUMMARY_CACHE_PREFIX}${subject.id}`;
+  const remote = subject.aiSummary;
+  if (remote && typeof remote.text === "string" && remote.text.trim() && (!remote.hash || remote.hash === hash)) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ hash, text: remote.text }));
+    } catch {}
+    return remote.text.trim();
+  }
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const local = JSON.parse(raw);
+      if (local && typeof local.text === "string" && local.text.trim() && (!local.hash || local.hash === hash)) {
+        if (isFirebaseConfigured && state.currentUser?.uid === subject.ownerId && (!remote || remote.hash !== hash)) {
+          saveSubjectAiSummary(subject.id, { hash, text: local.text }).catch(() => {});
+        }
+        return local.text.trim();
+      }
+    }
+  } catch {}
+  return "";
+}
+
+function saveCachedAiSummary(subject, text) {
+  if (!subject?.id || !text?.trim()) {
+    return;
+  }
+  const hash = hashText(subject.content);
+  const entry = { hash, text: text.trim() };
+  try {
+    localStorage.setItem(`${AI_SUMMARY_CACHE_PREFIX}${subject.id}`, JSON.stringify(entry));
+  } catch {}
+  subject.aiSummary = entry;
+  if (isFirebaseConfigured && state.currentUser?.uid === subject.ownerId) {
+    saveSubjectAiSummary(subject.id, entry).catch((err) => {
+      console.warn("saveSubjectAiSummary:", err);
+    });
+  }
+}
+
+function renderOutlineSummary(text) {
+  const box = $("outline-summary-content");
+  if (!box) {
+    return;
+  }
+  const parsed = parseOutline(normalizeDocumentText(text));
+  box.innerHTML = parsed.html || "<p>Chưa có nội dung tóm tắt.</p>";
+  renderMath(box);
+}
+
+async function generateAiSummaryForSubject(subject, signal) {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    throw new Error("Chưa có Gemini API Key. Hãy nhập key riêng trong Cài đặt StudyBot hoặc cấu hình config/gemini trên Firestore.");
+  }
+  const docText = String(subject.content || "").slice(0, SUMMARY_MAX_CHARS);
+  const userContent = `Môn học: ${subject.title}\n\n--- TÀI LIỆU GỐC ---\n${docText}\n--- HẾT TÀI LIỆU ---`;
+  const { res, data } = await callGeminiWithFallback(
+    {
+      system_instruction: { parts: [{ text: SUMMARY_AI_PROMPT }] },
+      contents: [{ role: "user", parts: [{ text: userContent }] }],
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: 8192
+      }
+    },
+    apiKey,
+    signal
+  );
+  if (!res.ok) {
+    const rawMsg = data?.error?.message || "";
+    const detail = rawMsg ? ` (HTTP ${res.status}: ${rawMsg})` : ` (HTTP ${res.status})`;
+    console.error("Gemini Summary API error:", res.status, data);
+    throw new Error(`Không thể tạo tóm tắt AI${detail}.`);
+  }
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts
+    .filter((p) => typeof p?.text === "string" && !p.thought)
+    .map((p) => p.text)
+    .join("")
+    .trim();
+  if (!text) {
+    throw new Error("AI chưa trả về nội dung tóm tắt. Vui lòng thử lại.");
+  }
+  return text;
+}
+
+async function setOutlineMode(mode, forceRegenerate = false) {
+  state.outlineMode = mode;
+  const isSummary = mode === "summary";
+  const rawBtn = $("btn-outline-mode-raw");
+  const sumBtn = $("btn-outline-mode-summary");
+  if (rawBtn) {
+    rawBtn.classList.toggle("btn-primary", !isSummary);
+    rawBtn.classList.toggle("btn-secondary", isSummary);
+    rawBtn.setAttribute("aria-selected", String(!isSummary));
+  }
+  if (sumBtn) {
+    sumBtn.classList.toggle("btn-primary", isSummary);
+    sumBtn.classList.toggle("btn-secondary", !isSummary);
+    sumBtn.setAttribute("aria-selected", String(isSummary));
+  }
+  show($("btn-outline-resummary"), isSummary);
+  show($("outline-toolbar"), !isSummary);
+  show($("outline-layout"), !isSummary);
+
+  if (!isSummary) {
+    abortSummaryRequest();
+    show($("outline-summary-loading"), false);
+    show($("outline-summary-content"), false);
+    return;
+  }
+
+  const subject = state.currentSubject;
+  if (!subject || !subject.content?.trim()) {
+    return;
+  }
+
+  abortSummaryRequest();
+
+  if (!forceRegenerate) {
+    const cached = getCachedAiSummary(subject);
+    if (cached) {
+      renderOutlineSummary(cached);
+      show($("outline-summary-loading"), false);
+      show($("outline-summary-content"), true);
+      return;
+    }
+  }
+
+  const controller = new AbortController();
+  state.summaryAbort = controller;
+  state.summaryLoading = true;
+  const resBtn = $("btn-outline-resummary");
+  if (resBtn) {
+    resBtn.disabled = true;
+  }
+  show($("outline-summary-content"), false);
+  show($("outline-summary-loading"), true);
+
+  try {
+    const text = await generateAiSummaryForSubject(subject, controller.signal);
+    if (state.summaryAbort !== controller) {
+      return;
+    }
+    saveCachedAiSummary(subject, text);
+    renderOutlineSummary(text);
+    show($("outline-summary-loading"), false);
+    show($("outline-summary-content"), true);
+    showToast("✨ AI đã tóm tắt cốt lõi & lưu lại!", "success", 2200);
+  } catch (err) {
+    if (err?.name === "AbortError" || state.summaryAbort !== controller) {
+      return;
+    }
+    const msg = err?.message || "Lỗi kết nối khi gọi Gemini API.";
+    show($("outline-summary-loading"), false);
+    const box = $("outline-summary-content");
+    if (box) {
+      box.textContent = msg;
+      show(box, true);
+    }
+    showToast(msg, "error", 3500);
+  } finally {
+    if (state.summaryAbort === controller) {
+      state.summaryAbort = null;
+      state.summaryLoading = false;
+      if (resBtn) {
+        resBtn.disabled = false;
+      }
+    }
   }
 }
 
@@ -2232,6 +2437,9 @@ function bindEvents() {
 
   on($("outline-toc"), "click", handleTocClick);
   on($("outline-search-input"), "input", handleOutlineSearch);
+  on($("btn-outline-mode-raw"), "click", () => setOutlineMode("raw"));
+  on($("btn-outline-mode-summary"), "click", () => setOutlineMode("summary"));
+  on($("btn-outline-resummary"), "click", () => setOutlineMode("summary", true));
 
   on($("flashcard-card"), "click", flipCard);
   on($("btn-card-flip"), "click", flipCard);

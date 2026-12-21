@@ -1304,6 +1304,21 @@ body.is-sidebar-collapsed .subject-sidebar {
 }
 
 /* Panel 1: Outline */
+.outline-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.outline-mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .outline-layout {
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);

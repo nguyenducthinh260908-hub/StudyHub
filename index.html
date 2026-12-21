@@ -264,7 +264,15 @@
           </nav>
 
           <section id="panel-outline" class="study-tab-panel is-active" role="tabpanel">
-            <div class="panel-toolbar">
+            <div class="outline-mode-bar">
+              <div class="outline-mode-switch" role="tablist" aria-label="Chế độ xem đề cương">
+                <button type="button" id="btn-outline-mode-raw" class="btn btn-primary btn-sm" role="tab" aria-selected="true">📄 Nội dung gốc</button>
+                <button type="button" id="btn-outline-mode-summary" class="btn btn-secondary btn-sm" role="tab" aria-selected="false">✨ Tóm tắt cốt lõi (AI)</button>
+              </div>
+              <button type="button" id="btn-outline-resummary" class="btn btn-secondary btn-sm is-hidden">🔄 Tóm tắt lại</button>
+            </div>
+
+            <div id="outline-toolbar" class="panel-toolbar">
               <div class="search-box search-box--wide">
                 <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"></circle>
@@ -275,7 +283,15 @@
               <span id="outline-search-count" class="toolbar-meta"></span>
             </div>
 
-            <div class="outline-layout">
+            <div id="outline-summary-loading" class="panel-empty is-hidden" role="status" aria-live="polite">
+              <div class="spinner quiz-loading-spinner" aria-hidden="true"></div>
+              <p>✨ AI đang đọc tài liệu và tóm tắt ý cốt lõi...</p>
+              <span>Bản tóm tắt sẽ được lưu tự động để lần sau mở lại xem ngay lập tức.</span>
+            </div>
+
+            <article id="outline-summary-content" class="outline-content is-hidden"></article>
+
+            <div id="outline-layout" class="outline-layout">
               <aside class="outline-toc-wrap">
                 <button type="button" id="btn-toc-toggle" class="toc-heading" aria-expanded="false" aria-controls="outline-toc">
                   <span class="toc-heading-label">
