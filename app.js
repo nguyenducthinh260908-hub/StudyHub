@@ -630,8 +630,9 @@ async function generateAiSummaryForSubject(subject, signal) {
       system_instruction: { parts: [{ text: SUMMARY_AI_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: userContent }] }],
       generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: 8192
+        temperature: 0.4,
+        maxOutputTokens: 8192,
+        thinkingConfig: { thinkingBudget: 2048 }
       }
     },
     apiKey,
@@ -1151,9 +1152,10 @@ async function generateAiQuizForChapter(subject, chapter, signal) {
       system_instruction: { parts: [{ text: QUIZ_AI_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: userContent }] }],
       generationConfig: {
-        temperature: 0.3,
+        temperature: 0.4,
         maxOutputTokens: 8192,
-        responseMimeType: "application/json"
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingBudget: 2048 }
       }
     },
     apiKey,

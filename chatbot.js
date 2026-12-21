@@ -3,21 +3,33 @@ import { escapeHtml } from "./parser.js";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 export const MAX_GEMINI_CHARS = 12000;
 export const GEMINI_MODELS = [
-  { name: "gemini-flash-lite-latest", disableThinking: false },
-  { name: "gemini-3.5-flash-lite", disableThinking: false },
-  { name: "gemini-3-flash-preview", disableThinking: true },
-  { name: "gemini-3.5-flash", disableThinking: true }
+  { name: "gemini-flash-lite-latest", supportsBudgetZero: false },
+  { name: "gemini-3.5-flash-lite", supportsBudgetZero: false },
+  { name: "gemini-3-flash-preview", supportsBudgetZero: true },
+  { name: "gemini-3.5-flash", supportsBudgetZero: true }
+];
+export const GEMINI_REASONING_MODELS = [
+  { name: "gemini-3-flash-preview", supportsBudgetZero: true },
+  { name: "gemini-3.5-flash", supportsBudgetZero: true },
+  { name: "gemini-flash-lite-latest", supportsBudgetZero: false },
+  { name: "gemini-3.5-flash-lite", supportsBudgetZero: false }
 ];
 
 export async function callGeminiWithFallback(payload, apiKey, signal) {
+  const requestedBudget = payload.generationConfig?.thinkingConfig?.thinkingBudget;
+  const models = typeof requestedBudget === "number" && requestedBudget > 0 ? GEMINI_REASONING_MODELS : GEMINI_MODELS;
   let lastResult = null;
-  for (let i = 0; i < GEMINI_MODELS.length; i++) {
-    const model = GEMINI_MODELS[i];
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
     const generationConfig = { ...(payload.generationConfig || {}) };
-    if (model.disableThinking) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    } else {
-      delete generationConfig.thinkingConfig;
+    if (requestedBudget === 0) {
+      if (model.supportsBudgetZero) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      } else {
+        delete generationConfig.thinkingConfig;
+      }
+    } else if (typeof requestedBudget === "number" && requestedBudget > 0) {
+      generationConfig.thinkingConfig = { thinkingBudget: requestedBudget };
     }
     const res = await fetch(`${GEMINI_BASE_URL}/${model.name}:generateContent`, {
       method: "POST",
@@ -34,7 +46,7 @@ export async function callGeminiWithFallback(payload, apiKey, signal) {
       return lastResult;
     }
     const canFallback = res.status === 503 || res.status === 429 || res.status === 404;
-    if (!canFallback || i === GEMINI_MODELS.length - 1) {
+    if (!canFallback || i === models.length - 1) {
       return lastResult;
     }
     console.warn(`Gemini model ${model.name} lỗi HTTP ${res.status}, tự chuyển sang model dự phòng...`);
@@ -388,7 +400,10 @@ async function sendQuestion(rawQuestion) {
       {
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents,
-        generationConfig: { temperature: 0.4 }
+        generationConfig: {
+          temperature: 0.4,
+          thinkingConfig: { thinkingBudget: 0 }
+        }
       },
       apiKey,
       controller.signal
