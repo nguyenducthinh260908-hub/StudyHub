@@ -6,7 +6,7 @@
   <title>StudyHub — Nền tảng ôn thi đa môn</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="./style.css">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -90,6 +90,12 @@
   <div id="app-view" class="app-view is-hidden">
     <header id="app-header" class="app-header">
       <div class="header-left">
+        <button type="button" id="btn-toggle-sidebar" class="icon-btn btn-sidebar-toggle" title="Đóng/mở danh sách bộ đề" aria-label="Đóng/mở danh sách bộ đề">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+            <path d="M9 3v18"></path>
+          </svg>
+        </button>
         <div class="brand-logo brand-logo--sm" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
@@ -115,9 +121,13 @@
           </div>
         </div>
 
-        <button type="button" id="btn-guide-modal" class="btn btn-secondary btn-sm btn-guide" title="Hướng dẫn & Luật">
-          <span aria-hidden="true">❓</span>
-          <span>Hướng dẫn</span>
+        <button type="button" id="btn-guide-modal" class="btn btn-secondary btn-sm btn-guide" title="Hướng dẫn & Luật" aria-label="Hướng dẫn và Luật">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <path d="M12 17h.01"></path>
+          </svg>
+          <span class="btn-guide-text">Hướng dẫn</span>
         </button>
 
         <label for="theme-toggle" class="icon-btn theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">
@@ -154,6 +164,14 @@
 
     <div class="app-body">
       <aside id="subject-sidebar" class="subject-sidebar">
+        <div class="sidebar-mobile-top">
+          <span class="sidebar-mobile-title">Danh sách tài liệu</span>
+          <button type="button" id="btn-close-sidebar" class="icon-btn" aria-label="Đóng danh sách bộ đề">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
         <div class="sidebar-header">
           <button type="button" id="btn-new-subject" class="btn btn-primary btn-full">+ Thêm tài liệu</button>
 
@@ -189,7 +207,8 @@
             </svg>
           </div>
           <h2>Chọn một bộ đề để bắt đầu học</h2>
-          <p>Chọn tài liệu từ danh sách bên trái hoặc tải lên file <code>.md</code>, <code>.txt</code>, <code>.pdf</code> mới để tự động tạo Đề cương, Flashcard, Che từ khóa và Trắc nghiệm.</p>
+          <p>Chọn tài liệu từ danh sách hoặc tải lên file <code>.md</code>, <code>.txt</code>, <code>.pdf</code> mới để tự động tạo Đề cương, Flashcard, Che từ khóa và Trắc nghiệm.</p>
+          <button type="button" id="btn-empty-open-sidebar" class="btn btn-primary empty-mobile-cta">Mở danh sách tài liệu</button>
         </section>
 
         <section id="workspace-content" class="workspace-content is-hidden">
@@ -258,7 +277,22 @@
 
             <div class="outline-layout">
               <aside class="outline-toc-wrap">
-                <div class="toc-heading">Mục lục</div>
+                <button type="button" id="btn-toc-toggle" class="toc-heading" aria-expanded="false" aria-controls="outline-toc">
+                  <span class="toc-heading-label">
+                    <svg class="toc-heading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="8" y1="6" x2="21" y2="6"></line>
+                      <line x1="8" y1="12" x2="21" y2="12"></line>
+                      <line x1="8" y1="18" x2="21" y2="18"></line>
+                      <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                      <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                      <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                    <span>Mục lục</span>
+                  </span>
+                  <svg class="toc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </button>
                 <nav id="outline-toc" class="outline-toc" aria-label="Mục lục đề cương"></nav>
               </aside>
               <article id="outline-content" class="outline-content"></article>
@@ -430,10 +464,17 @@
         <div class="leaderboard-header">
           <div class="leaderboard-title-wrap">
             <h2 class="leaderboard-title">Bảng xếp hạng</h2>
-            <span class="live-pill">
-              <span class="live-dot" aria-hidden="true"></span>
-              Realtime
-            </span>
+            <div class="leaderboard-header-right">
+              <span class="live-pill">
+                <span class="live-dot" aria-hidden="true"></span>
+                Realtime
+              </span>
+              <button type="button" id="btn-close-leaderboard" class="icon-btn leaderboard-close-btn" aria-label="Đóng bảng xếp hạng">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12"></path>
+                </svg>
+              </button>
+            </div>
           </div>
           <p class="leaderboard-subtitle">Top 20 học viên tích cực nhất</p>
         </div>
@@ -444,6 +485,7 @@
           <span>Học Flashcard hoặc điền từ khóa để nhận +10 XP!</span>
         </div>
       </aside>
+      <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
     </div>
 
     <aside id="studybot" class="studybot" aria-label="Trợ lý AI hỏi bài StudyBot">
@@ -470,8 +512,17 @@
                 <path d="M19 6l-1 14H6L5 6"></path>
               </svg>
             </button>
-            <button type="button" id="btn-studybot-settings" class="icon-btn studybot-icon-btn" title="Cài đặt Gemini API Key" aria-label="Cài đặt Gemini API Key">⚙️</button>
-            <button type="button" id="btn-studybot-close" class="icon-btn studybot-icon-btn" title="Thu gọn" aria-label="Thu gọn StudyBot">×</button>
+            <button type="button" id="btn-studybot-settings" class="icon-btn studybot-icon-btn" title="Cài đặt Gemini API Key" aria-label="Cài đặt Gemini API Key">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+            <button type="button" id="btn-studybot-close" class="icon-btn studybot-icon-btn" title="Thu gọn" aria-label="Thu gọn StudyBot">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"></path>
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -512,14 +563,23 @@
       </button>
     </aside>
 
-    <button type="button" id="btn-ask-selection" class="selection-ask-btn is-hidden" aria-label="Hỏi StudyBot về đoạn văn bản đã chọn">✨ Hỏi StudyBot</button>
+    <button type="button" id="btn-ask-selection" class="selection-ask-btn is-hidden" aria-label="Hỏi StudyBot về đoạn văn bản đã chọn">
+      <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3l1.9 3.9L18 8.8l-3.1 2.9.8 4.3L12 13.9 8.3 16l.8-4.3L6 8.8l4.1-1.9L12 3z"></path>
+      </svg>
+      <span>Hỏi StudyBot</span>
+    </button>
   </div>
 
   <div id="subject-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-dialog">
       <div class="modal-header">
         <h2 id="modal-title" class="modal-title">Tạo bộ đề mới</h2>
-        <button type="button" id="btn-close-modal" class="icon-btn" aria-label="Đóng hộp thoại">×</button>
+        <button type="button" id="btn-close-modal" class="icon-btn" aria-label="Đóng hộp thoại">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
       </div>
 
       <form id="subject-form" class="modal-form" novalidate>
@@ -556,8 +616,12 @@
   <div id="guide-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
     <div class="modal-dialog guide-modal-dialog">
       <div class="modal-header">
-        <h2 id="guide-modal-title" class="modal-title">❓ Hướng dẫn &amp; Luật StudyHub</h2>
-        <button type="button" id="btn-close-guide" class="icon-btn" aria-label="Đóng hộp thoại hướng dẫn">×</button>
+        <h2 id="guide-modal-title" class="modal-title">Hướng dẫn &amp; Luật StudyHub</h2>
+        <button type="button" id="btn-close-guide" class="icon-btn" aria-label="Đóng hộp thoại hướng dẫn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
       </div>
 
       <div class="guide-body">

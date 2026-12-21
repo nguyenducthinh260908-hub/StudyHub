@@ -548,6 +548,11 @@ function handleTocClick(e) {
     target.scrollIntoView({ behavior: "smooth", block: "start" });
     target.animate([{ backgroundColor: "rgba(250,204,21,.35)" }, { backgroundColor: "transparent" }], { duration: 1200 });
   }
+  const tocWrap = link.closest(".outline-toc-wrap");
+  if (tocWrap) {
+    tocWrap.classList.remove("is-toc-open");
+  }
+  $("btn-toc-toggle")?.setAttribute("aria-expanded", "false");
 }
 
 let searchTimer = null;
@@ -1841,6 +1846,11 @@ async function handleDeleteSubject() {
   }
 }
 
+function closeDrawers() {
+  $("subject-sidebar")?.classList.remove("is-open");
+  $("leaderboard-panel")?.classList.remove("is-open");
+}
+
 function handleGlobalKeydown(e) {
   if (e.key === "Escape") {
     if (isGuideModalOpen()) {
@@ -1849,6 +1859,10 @@ function handleGlobalKeydown(e) {
     }
     if (isModalOpen()) {
       closeModal();
+      return;
+    }
+    if ($("subject-sidebar")?.classList.contains("is-open") || $("leaderboard-panel")?.classList.contains("is-open")) {
+      closeDrawers();
       return;
     }
   }
@@ -1881,9 +1895,34 @@ function bindEvents() {
   on($("auth-tab-register"), "click", () => setAuthMode("register"));
   on($("auth-form"), "submit", handleAuthSubmit);
   on($("btn-logout"), "click", handleLogout);
-  on($("btn-toggle-leaderboard"), "click", () => $("leaderboard-panel")?.classList.toggle("is-open"));
+  on($("btn-toggle-leaderboard"), "click", () => {
+    $("subject-sidebar")?.classList.remove("is-open");
+    $("leaderboard-panel")?.classList.toggle("is-open");
+  });
+  on($("btn-toggle-sidebar"), "click", () => {
+    if (window.innerWidth <= 860) {
+      $("leaderboard-panel")?.classList.remove("is-open");
+      $("subject-sidebar")?.classList.toggle("is-open");
+    } else {
+      document.body.classList.toggle("is-sidebar-collapsed");
+    }
+  });
+  on($("btn-close-sidebar"), "click", closeDrawers);
+  on($("btn-close-leaderboard"), "click", closeDrawers);
+  on($("drawer-backdrop"), "click", closeDrawers);
+  on($("btn-empty-open-sidebar"), "click", () => $("subject-sidebar")?.classList.add("is-open"));
+  on($("btn-toc-toggle"), "click", (e) => {
+    const wrap = e.currentTarget.closest(".outline-toc-wrap");
+    if (wrap) {
+      const open = wrap.classList.toggle("is-toc-open");
+      e.currentTarget.setAttribute("aria-expanded", String(open));
+    }
+  });
 
-  on($("btn-new-subject"), "click", () => openModal());
+  on($("btn-new-subject"), "click", () => {
+    closeDrawers();
+    openModal();
+  });
   document.querySelectorAll("[data-scope]").forEach((btn) => on(btn, "click", () => setScope(btn.dataset.scope)));
   on($("subject-search-input"), "input", renderSubjectList);
   on($("subject-list"), "click", handleSubjectListClick);
