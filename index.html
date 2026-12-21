@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyHub — Nền tảng ôn thi đa môn</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+</head>
+<body>
+  <input type="checkbox" id="theme-toggle" class="theme-toggle-input" aria-label="Chuyển chế độ Sáng / Tối">
+
+  <div id="loading-overlay" class="loading-overlay is-hidden" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <span class="loading-text">Đang tải dữ liệu...</span>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <main id="auth-view" class="auth-view">
+    <div class="auth-bg" aria-hidden="true">
+      <div class="auth-aurora"></div>
+      <div class="auth-orb auth-orb--1"></div>
+      <div class="auth-orb auth-orb--2"></div>
+      <div class="auth-orb auth-orb--3"></div>
+      <div class="auth-dot-grid"></div>
+    </div>
+
+    <div class="auth-top-bar">
+      <label for="theme-toggle" class="icon-btn theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </label>
+    </div>
+
+    <section class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </div>
+        <h1 class="auth-title">StudyHub</h1>
+        <p class="auth-subtitle">Mỗi ngày một chút tiến bộ — Học sâu, nhớ lâu, tự tin bứt phá.</p>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="auth-tab-login" class="auth-tab-btn is-active" role="tab">Đăng nhập</button>
+        <button type="button" id="auth-tab-register" class="auth-tab-btn" role="tab">Đăng ký</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <div id="auth-name-group" class="form-group is-hidden">
+          <label for="auth-display-name" class="form-label">Tên hiển thị</label>
+          <input type="text" id="auth-display-name" class="form-input" placeholder="VD: Minh Anh" autocomplete="name">
+        </div>
+
+        <div class="form-group">
+          <label for="auth-email" class="form-label">Email</label>
+          <input type="email" id="auth-email" class="form-input" placeholder="ban@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="form-group">
+          <label for="auth-password" class="form-label">Mật khẩu</label>
+          <input type="password" id="auth-password" class="form-input" placeholder="Tối thiểu 6 ký tự" autocomplete="current-password" required>
+        </div>
+
+        <p id="auth-error" class="form-error is-hidden" role="alert"></p>
+
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full">Đăng nhập</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="app-view" class="app-view is-hidden">
+    <header id="app-header" class="app-header">
+      <div class="header-left">
+        <div class="brand-logo brand-logo--sm" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </div>
+        <span class="header-brand-name">StudyHub</span>
+      </div>
+
+      <div class="header-right">
+        <div class="user-profile-badge" title="Thông tin học viên & điểm kinh nghiệm">
+          <div class="header-user-chip">
+            <span class="user-dot" aria-hidden="true"></span>
+            <span id="header-user-name" class="header-user-name">Người dùng</span>
+          </div>
+          <span class="user-badge-divider" aria-hidden="true"></span>
+          <div class="user-xp-pill" title="Điểm kinh nghiệm tích lũy">
+            <svg class="xp-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"></path>
+            </svg>
+            <span id="header-user-xp">0</span>
+            <span class="xp-unit">XP</span>
+          </div>
+        </div>
+
+        <label for="theme-toggle" class="icon-btn theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </label>
+
+        <button type="button" id="btn-toggle-leaderboard" class="icon-btn btn-leaderboard-toggle" title="Bảng xếp hạng" aria-label="Bật/tắt bảng xếp hạng">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+            <path d="M4 22h16"></path>
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+          </svg>
+        </button>
+
+        <button type="button" id="btn-logout" class="btn btn-logout btn-sm">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Đăng xuất</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside id="subject-sidebar" class="subject-sidebar">
+        <div class="sidebar-header">
+          <button type="button" id="btn-new-subject" class="btn btn-primary btn-full">+ Thêm tài liệu</button>
+
+          <div class="scope-tabs" role="tablist">
+            <button type="button" id="scope-tab-mine" class="scope-tab-btn is-active" data-scope="mine" role="tab">Của tôi</button>
+            <button type="button" id="scope-tab-public" class="scope-tab-btn" data-scope="public" role="tab">Công khai</button>
+          </div>
+
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input type="search" id="subject-search-input" class="search-input" placeholder="Tìm môn học, bộ đề...">
+          </div>
+        </div>
+
+        <div class="sidebar-list-wrap">
+          <ul id="subject-list" class="subject-list"></ul>
+          <div id="subject-empty-hint" class="empty-hint">
+            <p>Chưa có bộ đề nào.</p>
+            <span>Bấm "+ Thêm tài liệu" để bắt đầu ôn tập.</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <section id="workspace-empty" class="workspace-empty">
+          <div class="empty-illustration" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+          </div>
+          <h2>Chọn một bộ đề để bắt đầu học</h2>
+          <p>Chọn tài liệu từ danh sách bên trái hoặc tải lên file <code>.md</code>, <code>.txt</code>, <code>.pdf</code> mới để tự động tạo Đề cương, Flashcard, Che từ khóa và Trắc nghiệm.</p>
+        </section>
+
+        <section id="workspace-content" class="workspace-content is-hidden">
+          <div class="workspace-header">
+            <div class="workspace-title-group">
+              <div class="workspace-title-row">
+                <h1 id="subject-title" class="subject-title">Tên bộ đề</h1>
+                <span id="subject-visibility-badge" class="badge badge-private">Riêng tư</span>
+              </div>
+              <p class="subject-author-line">Tác giả: <span id="subject-author">—</span></p>
+            </div>
+
+            <div id="subject-owner-actions" class="subject-owner-actions is-hidden">
+              <label class="switch-label" for="toggle-public-checkbox">
+                <input type="checkbox" id="toggle-public-checkbox" class="switch-input">
+                <span class="switch-track"></span>
+                <span>Công khai</span>
+              </label>
+              <button type="button" id="btn-edit-subject" class="btn btn-secondary btn-sm">Sửa</button>
+              <button type="button" id="btn-delete-subject" class="btn btn-danger-ghost btn-sm">Xóa</button>
+            </div>
+          </div>
+
+          <nav id="study-tabs" class="study-tabs" role="tablist">
+            <button type="button" id="tab-btn-outline" class="study-tab-btn is-active" data-tab="outline" role="tab">
+              <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h10"></path>
+              </svg>
+              <span>Đề cương</span>
+            </button>
+            <button type="button" id="tab-btn-flashcard" class="study-tab-btn" data-tab="flashcard" role="tab">
+              <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                <path d="M7 12h10"></path>
+              </svg>
+              <span>Flashcard</span>
+            </button>
+            <button type="button" id="tab-btn-cloze" class="study-tab-btn" data-tab="cloze" role="tab">
+              <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+              </svg>
+              <span>Che từ khóa</span>
+            </button>
+            <button type="button" id="tab-btn-quiz" class="study-tab-btn" data-tab="quiz" role="tab">
+              <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"></path>
+                <path d="M12 17h.01"></path>
+              </svg>
+              <span>Trắc nghiệm</span>
+            </button>
+          </nav>
+
+          <section id="panel-outline" class="study-tab-panel is-active" role="tabpanel">
+            <div class="panel-toolbar">
+              <div class="search-box search-box--wide">
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <input type="search" id="outline-search-input" class="search-input" placeholder="Tìm nhanh trong đề cương...">
+              </div>
+              <span id="outline-search-count" class="toolbar-meta"></span>
+            </div>
+
+            <div class="outline-layout">
+              <aside class="outline-toc-wrap">
+                <div class="toc-heading">Mục lục</div>
+                <nav id="outline-toc" class="outline-toc" aria-label="Mục lục đề cương"></nav>
+              </aside>
+              <article id="outline-content" class="outline-content"></article>
+            </div>
+          </section>
+
+          <section id="panel-flashcard" class="study-tab-panel is-hidden" role="tabpanel">
+            <div class="chapter-filter">
+              <label class="chapter-filter-label" for="flashcard-chapter-select">Lọc theo Chương</label>
+              <select id="flashcard-chapter-select" class="chapter-select"></select>
+            </div>
+
+            <div class="panel-toolbar">
+              <span id="flashcard-progress" class="toolbar-badge">0 / 0 · Đã thuộc: 0</span>
+              <div class="toolbar-actions">
+                <button type="button" id="btn-card-shuffle" class="btn btn-secondary btn-sm">Xáo trộn</button>
+              </div>
+            </div>
+
+            <div id="flashcard-empty" class="panel-empty is-hidden">
+              <p>Không tìm thấy thẻ Flashcard nào trong tài liệu này.</p>
+              <span>Dùng cú pháp <code>- **Thuật ngữ**: giải thích</code>, bảng <code>| Cột 1 | Cột 2 |</code>, <code>Q: / A:</code>, <code>Hỏi: / Đáp:</code>, <code>Thuật ngữ :: Định nghĩa</code> hoặc tiêu đề <code># / ##</code>.</span>
+            </div>
+
+            <div id="flashcard-stage" class="flashcard-stage">
+              <div id="flashcard-card" class="flashcard" tabindex="0" role="button" aria-label="Lật thẻ Flashcard">
+                <div class="flashcard-inner">
+                  <div class="flashcard-face flashcard-front">
+                    <span class="flashcard-label">Câu hỏi / Thuật ngữ</span>
+                    <div id="flashcard-front" class="flashcard-text"></div>
+                    <span class="flashcard-hint">Nhấn vào thẻ để lật xem đáp án</span>
+                  </div>
+                  <div class="flashcard-face flashcard-back">
+                    <span class="flashcard-label">Đáp án / Giải thích</span>
+                    <div id="flashcard-back" class="flashcard-text"></div>
+                    <span class="flashcard-hint">Nhấn để quay lại mặt trước</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flashcard-controls">
+                <button type="button" id="btn-card-prev" class="btn btn-secondary">← Trước</button>
+                <button type="button" id="btn-card-flip" class="btn btn-secondary">Lật thẻ</button>
+                <button type="button" id="btn-card-next" class="btn btn-secondary">Tiếp →</button>
+                <button type="button" id="btn-card-mastered" class="btn btn-success">✓ Đã thuộc (+10 XP)</button>
+              </div>
+            </div>
+          </section>
+
+          <section id="panel-quiz" class="study-tab-panel is-hidden" role="tabpanel">
+            <div id="quiz-filter" class="chapter-filter">
+              <label class="chapter-filter-label" for="quiz-chapter-select">Chọn Chương</label>
+              <select id="quiz-chapter-select" class="chapter-select"></select>
+              <button type="button" id="btn-quiz-start" class="btn btn-primary btn-sm">Làm đề mới / Đảo câu hỏi</button>
+            </div>
+
+            <div id="quiz-empty" class="panel-empty is-hidden">
+              <p>Chưa đủ dữ liệu để tạo câu hỏi trắc nghiệm.</p>
+              <span>Hỗ trợ tự động trích xuất từ <code>- Thuật ngữ: giải thích</code>, bảng so sánh <code>| Cột 1 | Cột 2 |</code>, từ khóa <code>**in đậm**</code> và công thức <code>=</code> / <code>$$...$$</code>.</span>
+            </div>
+
+            <div id="quiz-idle" class="panel-empty">
+              <p>Chọn chương hoặc bấm "Làm đề mới / Đảo câu hỏi".</p>
+              <span>Mỗi câu đúng được +15 XP (tối đa 1 lần/câu trong phiên). Phím tắt: A-D hoặc 1-4.</span>
+            </div>
+
+            <div id="quiz-stage" class="quiz-stage is-hidden">
+              <div class="quiz-meta">
+                <span id="quiz-progress" class="toolbar-badge">Câu 1 / 1</span>
+                <span id="quiz-score" class="toolbar-badge">Đúng: 0</span>
+              </div>
+              <div class="quiz-progress-bar"><div id="quiz-progress-fill" class="quiz-progress-fill"></div></div>
+
+              <div class="quiz-card">
+                <span id="quiz-chapter-tag" class="quiz-chapter-tag"></span>
+                <h3 id="quiz-question" class="quiz-question"></h3>
+              </div>
+
+              <div id="quiz-options" class="quiz-options">
+                <button type="button" class="quiz-option" data-option="0"><span class="quiz-option-letter">A</span><span class="quiz-option-text"></span></button>
+                <button type="button" class="quiz-option" data-option="1"><span class="quiz-option-letter">B</span><span class="quiz-option-text"></span></button>
+                <button type="button" class="quiz-option" data-option="2"><span class="quiz-option-letter">C</span><span class="quiz-option-text"></span></button>
+                <button type="button" class="quiz-option" data-option="3"><span class="quiz-option-letter">D</span><span class="quiz-option-text"></span></button>
+              </div>
+
+              <div id="quiz-feedback" class="quiz-feedback is-hidden" role="status"></div>
+
+              <div class="quiz-actions">
+                <button type="button" id="btn-quiz-next" class="btn btn-primary is-hidden">Câu tiếp theo →</button>
+              </div>
+            </div>
+
+            <div id="quiz-result" class="quiz-result is-hidden">
+              <div class="quiz-result-emoji" id="quiz-result-emoji">🎉</div>
+              <h3 class="quiz-result-title">Hoàn thành bài trắc nghiệm</h3>
+              <p id="quiz-result-text" class="quiz-result-text"></p>
+              <button type="button" id="btn-quiz-restart" class="btn btn-primary">Làm đề mới / Đảo câu hỏi</button>
+            </div>
+          </section>
+
+          <section id="panel-cloze" class="study-tab-panel is-hidden" role="tabpanel">
+            <div class="panel-toolbar">
+              <span id="cloze-stats" class="toolbar-badge">Đúng: 0 / 0</span>
+              <div class="toolbar-actions">
+                <button type="button" id="btn-cloze-reveal-all" class="btn btn-secondary btn-sm">Hiện tất cả</button>
+                <button type="button" id="btn-cloze-reset" class="btn btn-secondary btn-sm">Làm lại</button>
+              </div>
+            </div>
+
+            <div id="cloze-empty" class="panel-empty is-hidden">
+              <p>Tài liệu chưa có từ khóa nào được đánh dấu.</p>
+              <span>Bọc từ khóa cần nhớ bằng dấu <code>**từ khóa**</code> trong nội dung tài liệu.</span>
+            </div>
+
+            <div id="cloze-content" class="cloze-content"></div>
+          </section>
+        </section>
+      </main>
+
+      <aside id="leaderboard-panel" class="leaderboard-panel">
+        <div class="leaderboard-header">
+          <div class="leaderboard-title-wrap">
+            <h2 class="leaderboard-title">Bảng xếp hạng</h2>
+            <span class="live-pill">
+              <span class="live-dot" aria-hidden="true"></span>
+              Realtime
+            </span>
+          </div>
+          <p class="leaderboard-subtitle">Top 20 học viên tích cực nhất</p>
+        </div>
+
+        <ol id="leaderboard-list" class="leaderboard-list"></ol>
+        <div id="leaderboard-empty" class="empty-hint">
+          <p>Chưa có dữ liệu xếp hạng.</p>
+          <span>Học Flashcard hoặc điền từ khóa để nhận +10 XP!</span>
+        </div>
+      </aside>
+    </div>
+
+    <aside id="studybot" class="studybot" aria-label="Trợ lý AI hỏi bài StudyBot">
+      <section id="studybot-panel" class="studybot-panel is-hidden" role="dialog" aria-label="Khung chat StudyBot">
+        <div class="studybot-header">
+          <div class="studybot-title-wrap">
+            <div class="studybot-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 3.9L18 8.8l-3.1 2.9.8 4.3L12 13.9 8.3 16l.8-4.3L6 8.8l4.1-1.9L12 3z"></path>
+                <path d="M5 19h14"></path>
+              </svg>
+            </div>
+            <div class="studybot-heading">
+              <h2 class="studybot-title">StudyBot AI</h2>
+              <p id="studybot-subject-label" class="studybot-subtitle">Chưa chọn môn học</p>
+            </div>
+          </div>
+
+          <div class="studybot-header-actions">
+            <button type="button" id="btn-studybot-clear" class="icon-btn studybot-icon-btn" title="Xóa đoạn chat" aria-label="Xóa đoạn chat">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18"></path>
+                <path d="M8 6V4h8v2"></path>
+                <path d="M19 6l-1 14H6L5 6"></path>
+              </svg>
+            </button>
+            <button type="button" id="btn-studybot-settings" class="icon-btn studybot-icon-btn" title="Cài đặt Gemini API Key" aria-label="Cài đặt Gemini API Key">⚙️</button>
+            <button type="button" id="btn-studybot-close" class="icon-btn studybot-icon-btn" title="Thu gọn" aria-label="Thu gọn StudyBot">×</button>
+          </div>
+        </div>
+
+        <div id="studybot-settings" class="studybot-settings is-hidden">
+          <div class="studybot-settings-top">
+            <label for="studybot-api-key" class="form-label">Gemini API Key</label>
+            <span id="studybot-key-status" class="studybot-key-status">Chưa lưu key</span>
+          </div>
+          <div class="studybot-settings-row">
+            <input type="password" id="studybot-api-key" class="form-input studybot-key-input" placeholder="Dán API Key (AIza...)" autocomplete="off">
+            <button type="button" id="btn-studybot-save-key" class="btn btn-primary btn-sm">Lưu</button>
+            <button type="button" id="btn-studybot-clear-key" class="btn btn-ghost btn-sm">Xóa</button>
+          </div>
+          <p class="studybot-settings-hint">Key chỉ được lưu trên trình duyệt của bạn (<code>localStorage</code>).</p>
+        </div>
+
+        <div id="studybot-messages" class="studybot-messages" aria-live="polite"></div>
+
+        <div id="studybot-suggestions" class="studybot-suggestions">
+          <button type="button" class="studybot-chip" data-prompt="Tóm tắt ý chính môn này">Tóm tắt ý chính môn này</button>
+          <button type="button" class="studybot-chip" data-prompt="Giải thích dễ hiểu phần khó">Giải thích dễ hiểu phần khó</button>
+          <button type="button" class="studybot-chip" data-prompt="Cho ví dụ thực tế">Cho ví dụ thực tế</button>
+        </div>
+
+        <form id="studybot-form" class="studybot-form" novalidate>
+          <textarea id="studybot-input" class="studybot-input" rows="1" placeholder="Hỏi bài về tài liệu đang mở..."></textarea>
+          <button type="submit" id="btn-studybot-send" class="btn btn-primary studybot-send-btn">Gửi</button>
+        </form>
+      </section>
+
+      <button type="button" id="btn-studybot-toggle" class="studybot-fab" aria-expanded="false" aria-controls="studybot-panel" title="Mở Trợ lý AI hỏi bài">
+        <svg class="studybot-fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          <path d="M12 7v4"></path>
+          <path d="M10 9h4"></path>
+        </svg>
+        <span class="studybot-fab-label">StudyBot</span>
+      </button>
+    </aside>
+
+    <button type="button" id="btn-ask-selection" class="selection-ask-btn is-hidden" aria-label="Hỏi StudyBot về đoạn văn bản đã chọn">✨ Hỏi StudyBot</button>
+  </div>
+
+  <div id="subject-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title">Tạo bộ đề mới</h2>
+        <button type="button" id="btn-close-modal" class="icon-btn" aria-label="Đóng hộp thoại">×</button>
+      </div>
+
+      <form id="subject-form" class="modal-form" novalidate>
+        <div class="form-group">
+          <label for="input-subject-title" class="form-label">Tên bộ đề / Môn học</label>
+          <input type="text" id="input-subject-title" class="form-input" placeholder="VD: Giải tích 1 — Chương 2" required>
+        </div>
+
+        <div class="form-group">
+          <label for="input-subject-file" class="form-label">Tải file tài liệu (.md, .txt, .pdf)</label>
+          <input type="file" id="input-subject-file" class="form-file-input" accept=".md,.txt,.pdf,application/pdf">
+        </div>
+
+        <div class="form-group">
+          <label for="input-subject-content" class="form-label">Nội dung tài liệu</label>
+          <textarea id="input-subject-content" class="form-textarea" rows="10" placeholder="# Chương 1&#10;Dùng **từ khóa** cho chế độ Che từ khóa, hoặc Q: / A: cho Flashcard..."></textarea>
+        </div>
+
+        <label class="checkbox-row" for="input-subject-public">
+          <input type="checkbox" id="input-subject-public" class="checkbox-input">
+          <span>Công khai bộ đề để bạn bè cùng học</span>
+        </label>
+
+        <p id="modal-error" class="form-error is-hidden" role="alert"></p>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-modal" class="btn btn-ghost">Hủy</button>
+          <button type="submit" id="btn-save-subject" class="btn btn-primary">Lưu bộ đề</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
