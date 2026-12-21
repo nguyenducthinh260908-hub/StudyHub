@@ -2121,7 +2121,6 @@ function buildKnowledge(rawText) {
 
   const cards = [];
   const chapters = [];
-  const quizCandidates = [];
 
   segs.forEach((seg, i) => {
     const id = `chapter-${i}`;
@@ -2137,16 +2136,12 @@ function buildKnowledge(rawText) {
       }
     });
 
-    const rawQuiz = extractQuizItemsFromLines(seg.lines, rawExtracted[i]);
-    rawQuiz.forEach((q) => {
-      quizCandidates.push({ ...q, chapterId: id });
-    });
-
-    if (list.length || rawQuiz.length) {
-      chapters.push({ id, title: seg.title, cards: list });
+    const chapterText = seg.lines.join("\n").trim();
+    if (chapterText || list.length) {
+      chapters.push({ id, title: seg.title, content: chapterText, cards: list });
     }
   });
-  return { cards, chapters, quizCandidates, isSubTopics, lang };
+  return { cards, chapters, isSubTopics, lang };
 }
 
 export function shuffle(arr) {
@@ -2697,12 +2692,11 @@ export function parseCloze(rawText) {
 export function parseDocument(rawText) {
   const normalized = normalizeDocumentText(rawText);
   const k = buildKnowledge(normalized);
-  const quiz = buildQuizData(k);
   const chapters = k.chapters.map((ch) => ({
     id: ch.id,
     title: ch.title,
-    cardCount: ch.cards.length,
-    quizCount: quiz.items.filter((i) => i.chapterId === ch.id).length
+    content: ch.content,
+    cardCount: ch.cards.length
   }));
   return {
     outline: parseOutline(normalized),
@@ -2710,8 +2704,7 @@ export function parseDocument(rawText) {
     cloze: parseCloze(normalized),
     chapters,
     isSubTopics: k.isSubTopics,
-    lang: k.lang,
-    quiz
+    lang: k.lang
   };
 }
 

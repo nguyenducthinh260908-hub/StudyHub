@@ -346,18 +346,24 @@
             <div id="quiz-filter" class="chapter-filter">
               <label class="chapter-filter-label" for="quiz-chapter-select">Chọn Chương</label>
               <select id="quiz-chapter-select" class="chapter-select"></select>
-              <button type="button" id="btn-quiz-start" class="btn btn-primary btn-sm">Làm đề mới / Đảo câu hỏi</button>
+              <button type="button" id="btn-quiz-start" class="btn btn-primary btn-sm">🔄 Tạo bộ đề mới bằng AI</button>
               <button type="button" id="btn-quiz-analytics" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="quiz-analytics">📊 Xem phân tích điểm yếu từng chương</button>
             </div>
 
             <div id="quiz-empty" class="panel-empty is-hidden">
-              <p>Chưa đủ dữ liệu để tạo câu hỏi trắc nghiệm.</p>
-              <span>Hỗ trợ tự động trích xuất từ <code>- Thuật ngữ: giải thích</code>, bảng so sánh <code>| Cột 1 | Cột 2 |</code>, từ khóa <code>**in đậm**</code> và công thức <code>=</code> / <code>$$...$$</code>.</span>
+              <p>Chưa đủ dữ liệu chương để tạo câu hỏi trắc nghiệm.</p>
+              <span>Hãy tải lên hoặc nhập nội dung bài giảng để AI phân tích và tự động biên soạn bộ đề thi.</span>
+            </div>
+
+            <div id="quiz-loading" class="panel-empty quiz-loading is-hidden" role="status" aria-live="polite">
+              <div class="spinner quiz-loading-spinner" aria-hidden="true"></div>
+              <p id="quiz-loading-text">✨ AI đang phân tích chương và biên soạn đề thi...</p>
+              <span>Bộ đề sẽ được lưu tự động để lần sau mở ra làm ngay, tiết kiệm lượt gọi API.</span>
             </div>
 
             <div id="quiz-idle" class="panel-empty">
-              <p>Chọn chương hoặc bấm "Làm đề mới / Đảo câu hỏi".</p>
-              <span>Mỗi câu đúng được +15 XP (tối đa 1 lần/câu trong phiên). Phím tắt: A-D hoặc 1-4.</span>
+              <p id="quiz-idle-title">Chọn một chương hoặc bấm "🔄 Tạo bộ đề mới bằng AI" để bắt đầu.</p>
+              <span id="quiz-idle-desc">Mỗi câu đúng được +15 XP (tối đa 1 lần/câu trong phiên). Phím tắt: A-D hoặc 1-4.</span>
             </div>
 
             <div id="quiz-stage" class="quiz-stage is-hidden">
@@ -393,7 +399,10 @@
               <div class="quiz-result-emoji" id="quiz-result-emoji">🎉</div>
               <h3 class="quiz-result-title">Hoàn thành bài trắc nghiệm</h3>
               <p id="quiz-result-text" class="quiz-result-text"></p>
-              <button type="button" id="btn-quiz-restart" class="btn btn-primary">Làm đề mới / Đảo câu hỏi</button>
+              <div class="quiz-result-actions">
+                <button type="button" id="btn-quiz-restart" class="btn btn-secondary">Làm lại bộ đề này</button>
+                <button type="button" id="btn-quiz-regenerate" class="btn btn-primary">🔄 Tạo bộ đề mới bằng AI</button>
+              </div>
             </div>
 
             <section id="quiz-analytics" class="quiz-analytics is-hidden" aria-label="Phân tích điểm yếu từng chương">
@@ -529,14 +538,14 @@
         <div id="studybot-settings" class="studybot-settings is-hidden">
           <div class="studybot-settings-top">
             <label for="studybot-api-key" class="form-label">Gemini API Key</label>
-            <span id="studybot-key-status" class="studybot-key-status">Chưa lưu key</span>
+            <span id="studybot-key-status" class="studybot-key-status">Đang tải key...</span>
           </div>
           <div class="studybot-settings-row">
-            <input type="password" id="studybot-api-key" class="form-input studybot-key-input" placeholder="Dán API Key (AIza...)" autocomplete="off">
+            <input type="password" id="studybot-api-key" class="form-input studybot-key-input" placeholder="Dán API Key riêng (để trống = dùng key mặc định)" autocomplete="off">
             <button type="button" id="btn-studybot-save-key" class="btn btn-primary btn-sm">Lưu</button>
             <button type="button" id="btn-studybot-clear-key" class="btn btn-ghost btn-sm">Xóa</button>
           </div>
-          <p class="studybot-settings-hint">Key chỉ được lưu trên trình duyệt của bạn (<code>localStorage</code>).</p>
+          <p class="studybot-settings-hint">Hệ thống tự đọc key mặc định từ Firestore (<code>config/gemini</code>) sau khi đăng nhập. Nếu nhập key riêng, hệ thống sẽ ưu tiên dùng key của bạn.</p>
         </div>
 
         <div id="studybot-messages" class="studybot-messages" aria-live="polite"></div>

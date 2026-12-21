@@ -78,6 +78,7 @@ const mapSubject = (snap) => {
     ownerId: d.ownerId || "",
     ownerName: d.ownerName || "Ẩn danh",
     isPublic: d.isPublic === true,
+    aiQuizzes: d.aiQuizzes && typeof d.aiQuizzes === "object" ? d.aiQuizzes : {},
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt)
   };
@@ -155,6 +156,16 @@ export async function getUserProfile(uid) {
   return snap.exists() ? mapUser(snap) : null;
 }
 
+export async function getGeminiConfigKey() {
+  try {
+    const snap = await getDoc(doc(db, "config", "gemini"));
+    return snap.exists() ? String(snap.data()?.apiKey || "").trim() : "";
+  } catch (err) {
+    console.warn("getGeminiConfigKey:", err);
+    return "";
+  }
+}
+
 export function subscribeUserProfile(uid, callback, onError) {
   return onSnapshot(
     doc(usersCol, uid),
@@ -205,6 +216,12 @@ export function toggleSubjectPublic(subjectId, isPublic) {
   return updateDoc(doc(subjectsCol, subjectId), {
     isPublic: isPublic === true,
     updatedAt: serverTimestamp()
+  });
+}
+
+export function saveSubjectAiQuiz(subjectId, chapterId, quizEntry) {
+  return updateDoc(doc(subjectsCol, subjectId), {
+    [`aiQuizzes.${chapterId}`]: quizEntry
   });
 }
 

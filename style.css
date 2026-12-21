@@ -2732,6 +2732,19 @@ body.is-sidebar-collapsed .subject-sidebar {
   font-size: 15px;
 }
 
+.quiz-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.quiz-loading-spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 12px;
+}
+
 @media (max-width: 860px) {
   .quiz-options {
     grid-template-columns: 1fr;

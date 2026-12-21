@@ -1,7 +1,7 @@
 import { escapeHtml } from "./parser.js";
 
+export const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent";
 const STORAGE_KEY = "studyhub_gemini_api_key";
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 const SYSTEM_RULE = "Bạn là trợ lý ôn thi thông minh. Hãy trả lời ngắn gọn, dễ hiểu bằng tiếng Việt dựa trên tài liệu môn học được cung cấp dưới đây. Nếu ngoài tài liệu thì bổ sung kiến thức chuẩn xác và ghi chú rõ.";
 const MAX_HISTORY = 12;
 
@@ -15,7 +15,8 @@ const bot = {
   history: [],
   busy: false,
   abort: null,
-  selectedText: ""
+  selectedText: "",
+  defaultKey: ""
 };
 
 function readKey() {
@@ -24,6 +25,15 @@ function readKey() {
   } catch {
     return "";
   }
+}
+
+export function setDefaultGeminiKey(key) {
+  bot.defaultKey = String(key || "").trim();
+  updateKeyUi();
+}
+
+export function getGeminiApiKey() {
+  return readKey() || bot.defaultKey;
 }
 
 function writeKey(key) {
@@ -199,15 +209,20 @@ function renderWelcome() {
 }
 
 function updateKeyUi() {
-  const key = readKey();
+  const customKey = readKey();
+  const hasDefault = Boolean(bot.defaultKey);
   const status = $("studybot-key-status");
   const input = $("studybot-api-key");
   if (status) {
-    status.textContent = key ? "✓ Đã lưu key" : "Chưa lưu key";
-    status.classList.toggle("is-saved", Boolean(key));
+    status.textContent = customKey
+      ? "✓ Đang dùng key riêng"
+      : hasDefault
+        ? "✓ Đang dùng key mặc định"
+        : "Chưa có key";
+    status.classList.toggle("is-saved", Boolean(customKey || hasDefault));
   }
   if (input) {
-    input.value = key;
+    input.value = customKey;
   }
 }
 
@@ -235,12 +250,7 @@ function togglePanel(force) {
   panel.classList.toggle("is-hidden", !open);
   fab?.setAttribute("aria-expanded", String(open));
   if (open) {
-    if (!readKey()) {
-      toggleSettings(true);
-      setTimeout(() => $("studybot-api-key")?.focus(), 40);
-    } else {
-      setTimeout(() => $("studybot-input")?.focus(), 40);
-    }
+    setTimeout(() => $("studybot-input")?.focus(), 40);
     scrollToBottom();
   }
 }
@@ -299,12 +309,12 @@ async function sendQuestion(rawQuestion) {
 
   togglePanel(true);
 
-  const apiKey = readKey();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) {
     toggleSettings(true);
     $("studybot-api-key")?.focus();
-    appendMessage("error", "Bạn chưa nhập **Gemini API Key**. Vui lòng dán API Key vào khung Cài đặt (⚙️) phía trên và bấm **Lưu** để hỏi bài.");
-    bot.showToast("Vui lòng nhập Gemini API Key để dùng StudyBot.", "error");
+    appendMessage("error", "Chưa có **Gemini API Key**. Vui lòng nhập key riêng vào Cài đặt (⚙️) hoặc cấu hình `config/gemini` trên Firestore.");
+    bot.showToast("Chưa có Gemini API Key.", "error");
     return;
   }
 
@@ -331,9 +341,12 @@ async function sendQuestion(rawQuestion) {
   const contents = [...bot.history, { role: "user", parts: [{ text: question }] }];
 
   try {
-    const res = await fetch(`${GEMINI_URL}?key=${encodeURIComponent(apiKey)}`, {
+    const res = await fetch(GEMINI_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
       signal: controller.signal,
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
@@ -491,14 +504,17 @@ export function initChatbot({ getSubject, showToast, renderMath }) {
   $("btn-studybot-save-key")?.addEventListener("click", () => {
     const val = ($("studybot-api-key")?.value || "").trim();
     if (!val) {
-      bot.showToast("Vui lòng dán Gemini API Key trước khi lưu.", "error");
-      $("studybot-api-key")?.focus();
+      writeKey("");
+      updateKeyUi();
+      toggleSettings(false);
+      bot.showToast("Đã chuyển về dùng API Key mặc định.", "info", 1800);
+      $("studybot-input")?.focus();
       return;
     }
     if (writeKey(val)) {
       updateKeyUi();
       toggleSettings(false);
-      bot.showToast("Đã lưu Gemini API Key trên trình duyệt.", "success", 2000);
+      bot.showToast("Đã lưu Gemini API Key riêng trên trình duyệt.", "success", 2000);
       $("studybot-input")?.focus();
     } else {
       bot.showToast("Không thể lưu API Key vào localStorage.", "error");
@@ -508,7 +524,7 @@ export function initChatbot({ getSubject, showToast, renderMath }) {
   $("btn-studybot-clear-key")?.addEventListener("click", () => {
     writeKey("");
     updateKeyUi();
-    bot.showToast("Đã xóa Gemini API Key.", "info", 1800);
+    bot.showToast("Đã xóa key riêng, chuyển về API Key mặc định.", "info", 1800);
     $("studybot-api-key")?.focus();
   });
 

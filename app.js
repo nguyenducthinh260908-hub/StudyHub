@@ -6,25 +6,36 @@ import {
   logoutUser,
   subscribeAuthState,
   subscribeUserProfile,
+  getGeminiConfigKey,
   addUserXP,
   subscribeLeaderboard,
   createSubject,
   updateSubject,
   toggleSubjectPublic,
+  saveSubjectAiQuiz,
   deleteSubject,
   subscribeUserSubjects,
   subscribePublicSubjects
 } from "./firebase-config.js";
-import { parseDocument, filterOutlineHtml, normalizeAnswer, buildQuiz, normalizeDocumentText } from "./parser.js";
-import { initChatbot, syncChatbotSubject } from "./chatbot.js";
+import { parseDocument, filterOutlineHtml, normalizeAnswer, normalizeDocumentText } from "./parser.js";
+import { initChatbot, syncChatbotSubject, GEMINI_URL, getGeminiApiKey, setDefaultGeminiKey } from "./chatbot.js";
 
 const MAX_FILE_BYTES = 900 * 1024;
 const MAX_PDF_BYTES = 30 * 1024 * 1024;
 const PDF_WORKER_CDN = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
 const QUIZ_XP = 15;
 const QUIZ_STATS_PREFIX = "studyhub_quiz_stats_";
-const MOCK_SIZE = 40;
+const AI_QUIZ_CACHE_PREFIX = "studyhub_ai_quiz_";
 const LETTERS = ["A", "B", "C", "D"];
+const QUIZ_AI_PROMPT = `Bạn là giảng viên đại học và chuyên gia ra đề thi trắc nghiệm. Hãy phân tích kỹ nội dung chương học dưới đây và biên soạn bộ câu hỏi trắc nghiệm khách quan sắc sảo.
+
+QUY TẮC BẮT BUỘC:
+1. Chỉ trả về DUY NHẤT một mảng JSON thuần túy (tuyệt đối KHÔNG bọc markdown \`\`\`json, KHÔNG thêm lời dẫn hay văn bản ngoài JSON) theo đúng cấu trúc:
+[{"question": "...", "options": ["...", "...", "...", "..."], "answerIndex": 0, "explanation": "..."}]
+("options" gồm đúng 4 đáp án A, B, C, D không lặp lại tiền tố "A.", "B.", "C.", "D." ở đầu chuỗi; "answerIndex" là số nguyên 0, 1, 2 hoặc 3 chỉ đáp án đúng).
+2. Tự đánh giá độ khó & lượng kiến thức: Tự cân đối độ dày, mật độ khái niệm và mức độ quan trọng của chương để quyết định số lượng câu hỏi vừa vặn nhất — bao quát đủ các ý cốt lõi để ôn thi hiệu quả, tuyệt đối không sinh dàn trải quá nhiều câu.
+3. Tự động khớp ngôn ngữ: Tài liệu tiếng Anh thì viết câu hỏi, 4 đáp án và lời giải thích hoàn toàn bằng tiếng Anh; tiếng Việt thì dùng hoàn toàn tiếng Việt (tương tự với các ngôn ngữ khác).
+4. Chất lượng chuẩn đề thi: Tập trung 100% vào kiến thức bản chất, so sánh, nguyên lý, công thức và các điểm dễ nhầm lẫn có khả năng ra thi cao; 4 đáp án A, B, C, D ngắn gọn, có tính gây nhiễu hợp lý, kèm lời giải thích súc tích.`;
 const TOAST_ICONS = { success: "✅", error: "⚠️", info: "ℹ️", xp: "⭐" };
 
 const $ = (id) => document.getElementById(id);
@@ -66,6 +77,8 @@ const state = {
   solvedQuizIds: new Set(),
   flashChapter: "all",
   quiz: { questions: [], index: 0, correct: 0, xp: 0, answers: {} },
+  quizLoading: false,
+  quizAbort: null,
   quizStats: {},
   quizChart: null,
   analyticsOpen: false,
@@ -257,6 +270,7 @@ function onAuthChange(profile) {
     state.solvedClozeIds.clear();
     state.solvedQuizIds.clear();
     state.lastXp = null;
+    setDefaultGeminiKey("");
     closeWorkspace();
     show($("app-view"), false);
     show($("auth-view"), true);
@@ -268,6 +282,12 @@ function onAuthChange(profile) {
   setText($("header-user-xp"), String(profile.xp));
   show($("auth-view"), false);
   show($("app-view"), true);
+
+  getGeminiConfigKey().then((key) => {
+    if (state.currentUser?.uid === profile.uid) {
+      setDefaultGeminiKey(key);
+    }
+  });
 
   const subErr = (err) => showToast(errorMessage(err), "error");
   state.unsubs.push(
@@ -479,10 +499,13 @@ function openSubject(subject) {
     renderFlashcard();
     renderCloze();
     switchTab(prev && prev.id === subject.id ? state.activeTab : "outline");
+  } else {
+    refreshQuizChapterLabels();
   }
 }
 
 function closeWorkspace() {
+  abortQuizRequest();
   state.currentSubject = null;
   state.parsed = null;
   state.cards = [];
@@ -508,7 +531,7 @@ function switchTab(tab) {
     panel.classList.toggle("is-active", active);
     panel.classList.toggle("is-hidden", !active);
   });
-  if (tab === "quiz" && !state.quiz.questions.length && $("quiz-chapter-select")?.options.length) {
+  if (tab === "quiz" && !state.quiz.questions.length && !state.quizLoading && $("quiz-chapter-select")?.options.length) {
     startQuiz(false);
   }
 }
@@ -682,8 +705,132 @@ async function markMastered() {
   }
 }
 
+function hashText(str) {
+  let h = 2166136261;
+  const s = String(str || "");
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function detectQuestionLang(text) {
+  return /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(text) ? "vi" : "en";
+}
+
+function normalizeAiQuestions(rawList, chapterId) {
+  if (!Array.isArray(rawList)) {
+    return [];
+  }
+  const out = [];
+  for (const item of rawList) {
+    const question = String(item?.question || "").trim();
+    if (!question || !Array.isArray(item?.options) || item.options.length < 4) {
+      continue;
+    }
+    const options = item.options.slice(0, 4).map((opt, idx) => {
+      const s = String(opt ?? "").trim();
+      const prefixRe = new RegExp(`^${LETTERS[idx]}[\\.\\)\\:]\\s+`, "i");
+      return s.replace(prefixRe, "").trim() || s;
+    });
+    if (options.some((o) => !o)) {
+      continue;
+    }
+    let ans = item.answerIndex;
+    if (typeof ans === "string") {
+      const upper = ans.trim().toUpperCase();
+      ans = LETTERS.includes(upper) ? LETTERS.indexOf(upper) : Number(upper);
+    }
+    if (!Number.isInteger(ans) || ans < 0 || ans > 3) {
+      continue;
+    }
+    out.push({
+      itemId: `${chapterId}:${hashText(question)}`,
+      chapterId,
+      question,
+      options,
+      answerIndex: ans,
+      explanation: String(item?.explanation || "").trim(),
+      lang: detectQuestionLang(question)
+    });
+  }
+  return out;
+}
+
+function getCachedAiQuiz(subject, chapter) {
+  if (!subject?.id || !chapter?.id || !chapter?.content) {
+    return null;
+  }
+  const hash = hashText(chapter.content);
+  const storageKey = `${AI_QUIZ_CACHE_PREFIX}${subject.id}_${chapter.id}`;
+  const remote = subject.aiQuizzes?.[chapter.id];
+  if (remote && (!remote.hash || remote.hash === hash)) {
+    const qs = normalizeAiQuestions(remote.questions, chapter.id);
+    if (qs.length) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ hash, questions: remote.questions }));
+      } catch {}
+      return qs;
+    }
+  }
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const local = JSON.parse(raw);
+      if (local && (!local.hash || local.hash === hash)) {
+        const qs = normalizeAiQuestions(local.questions, chapter.id);
+        if (qs.length) {
+          if (isFirebaseConfigured && state.currentUser?.uid === subject.ownerId && (!remote || remote.hash !== hash)) {
+            saveSubjectAiQuiz(subject.id, chapter.id, { hash, questions: local.questions }).catch(() => {});
+          }
+          return qs;
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function saveCachedAiQuiz(subject, chapter, questions) {
+  if (!subject?.id || !chapter?.id || !questions.length) {
+    return;
+  }
+  const hash = hashText(chapter.content);
+  const clean = questions.map(({ question, options, answerIndex, explanation }) => ({
+    question,
+    options,
+    answerIndex,
+    explanation
+  }));
+  const entry = { hash, questions: clean };
+  try {
+    localStorage.setItem(`${AI_QUIZ_CACHE_PREFIX}${subject.id}_${chapter.id}`, JSON.stringify(entry));
+  } catch {}
+  subject.aiQuizzes = { ...(subject.aiQuizzes || {}), [chapter.id]: entry };
+  if (isFirebaseConfigured && state.currentUser?.uid === subject.ownerId) {
+    saveSubjectAiQuiz(subject.id, chapter.id, entry).catch((err) => {
+      console.warn("saveSubjectAiQuiz:", err);
+    });
+  }
+}
+
+function refreshQuizChapterLabels() {
+  const qs = $("quiz-chapter-select");
+  if (!qs || !state.parsed || !state.currentSubject) {
+    return;
+  }
+  for (const opt of Array.from(qs.options)) {
+    const ch = state.parsed.chapters.find((c) => c.id === opt.value);
+    if (ch) {
+      const cached = getCachedAiQuiz(state.currentSubject, ch);
+      opt.textContent = cached ? `${ch.title} (✓ ${cached.length} câu AI)` : ch.title;
+    }
+  }
+}
+
 function populateChapterSelects() {
-  const { chapters, flashcards, quiz, isSubTopics } = state.parsed;
+  const { chapters, flashcards, isSubTopics } = state.parsed;
   const unitLabel = isSubTopics ? "Chủ đề" : "Chương";
   const allLabel = isSubTopics ? "Tất cả chủ đề" : "Tất cả chương";
 
@@ -707,14 +854,13 @@ function populateChapterSelects() {
   const qs = $("quiz-chapter-select");
   if (qs) {
     qs.replaceChildren();
-    const validChapters = chapters.filter((c) => c.quizCount > 0);
-    validChapters.forEach((c) => qs.appendChild(new Option(`${c.title} (${c.quizCount} câu)`, c.id)));
-    if (validChapters.length > 1) {
-      qs.appendChild(new Option(`${allLabel} (${quiz.items.length} câu)`, "all"));
-    }
-    if (quiz.items.length > MOCK_SIZE) {
-      qs.appendChild(new Option(`Thi thử ngẫu nhiên (${MOCK_SIZE} câu)`, "mock"));
-    }
+    chapters
+      .filter((c) => Boolean(c.content?.trim()))
+      .forEach((c) => {
+        const cached = getCachedAiQuiz(state.currentSubject, c);
+        const label = cached ? `${c.title} (✓ ${cached.length} câu AI)` : c.title;
+        qs.appendChild(new Option(label, c.id));
+      });
   }
 }
 
@@ -732,34 +878,176 @@ function chapterTitle(id) {
   return state.parsed?.chapters.find((c) => c.id === id)?.title || "";
 }
 
+function setQuizButtonsBusy(busy) {
+  const startBtn = $("btn-quiz-start");
+  const regenBtn = $("btn-quiz-regenerate");
+  if (startBtn) {
+    startBtn.disabled = busy;
+  }
+  if (regenBtn) {
+    regenBtn.disabled = busy;
+  }
+}
+
+function abortQuizRequest() {
+  if (state.quizAbort) {
+    state.quizAbort.abort();
+    state.quizAbort = null;
+  }
+  state.quizLoading = false;
+  setQuizButtonsBusy(false);
+}
+
 function resetQuiz() {
+  abortQuizRequest();
   state.quiz = { questions: [], index: 0, correct: 0, xp: 0, answers: {} };
   const available = Boolean($("quiz-chapter-select")?.options.length);
+  setText($("quiz-idle-title"), 'Chọn một chương hoặc bấm "🔄 Tạo bộ đề mới bằng AI" để bắt đầu.');
+  setText($("quiz-idle-desc"), "Mỗi câu đúng được +15 XP (tối đa 1 lần/câu trong phiên). Phím tắt: A-D hoặc 1-4.");
   show($("quiz-filter"), available);
   show($("quiz-empty"), !available);
+  show($("quiz-loading"), false);
   show($("quiz-idle"), available);
   show($("quiz-stage"), false);
   show($("quiz-result"), false);
 }
 
-function startQuiz(announce = false) {
-  const value = $("quiz-chapter-select")?.value;
-  if (!state.parsed || !value) {
-    return;
+function parseAiQuizJson(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  if (!cleaned) {
+    return [];
   }
-  const opts = value === "mock" ? { limit: MOCK_SIZE } : value === "all" ? {} : { chapterId: value };
-  const questions = buildQuiz(state.parsed.quiz, opts);
+  try {
+    const direct = JSON.parse(cleaned);
+    return Array.isArray(direct) ? direct : Array.isArray(direct?.questions) ? direct.questions : [];
+  } catch {
+    const start = cleaned.indexOf("[");
+    const end = cleaned.lastIndexOf("]");
+    if (start >= 0 && end > start) {
+      const sliced = JSON.parse(cleaned.slice(start, end + 1));
+      return Array.isArray(sliced) ? sliced : [];
+    }
+    throw new Error("Dữ liệu trả về từ AI không đúng định dạng JSON.");
+  }
+}
+
+async function generateAiQuizForChapter(subject, chapter, signal) {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    throw new Error("Chưa có Gemini API Key. Hãy nhập key riêng trong Cài đặt StudyBot hoặc cấu hình config/gemini trên Firestore.");
+  }
+  const userContent = `Môn học: ${subject.title}\nChương: ${chapter.title}\n\n--- NỘI DUNG CHƯƠNG ---\n${chapter.content}\n--- HẾT NỘI DUNG CHƯƠNG ---`;
+  const res = await fetch(GEMINI_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey
+    },
+    signal,
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: QUIZ_AI_PROMPT }] },
+      contents: [{ role: "user", parts: [{ text: userContent }] }],
+      generationConfig: {
+        temperature: 0.3,
+        responseMimeType: "application/json"
+      }
+    })
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const rawMsg = data?.error?.message || "";
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      throw new Error("Gemini API Key không hợp lệ hoặc bị từ chối truy cập. Hãy kiểm tra lại trong phần Cài đặt StudyBot.");
+    }
+    if (res.status === 429) {
+      throw new Error("Đã vượt giới hạn lượt gọi Gemini API (Quota). Vui lòng đợi một lát rồi thử lại.");
+    }
+    if (res.status >= 500) {
+      throw new Error("Máy chủ Gemini đang bận, vui lòng thử lại sau giây lát.");
+    }
+    throw new Error(rawMsg ? `Lỗi Gemini API: ${rawMsg}` : "Không thể gọi Gemini API lúc này.");
+  }
+
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const rawText = parts
+    .filter((p) => typeof p?.text === "string" && !p.thought)
+    .map((p) => p.text)
+    .join("")
+    .trim();
+
+  const parsedList = parseAiQuizJson(rawText);
+  const questions = normalizeAiQuestions(parsedList, chapter.id);
   if (!questions.length) {
-    showToast("Chưa đủ dữ liệu để tạo câu hỏi cho phần này.", "error");
+    throw new Error("AI chưa tạo được bộ câu hỏi hợp lệ cho chương này. Vui lòng bấm tạo lại.");
+  }
+  return questions;
+}
+
+async function startQuiz(forceRegenerate = false) {
+  const chapterId = $("quiz-chapter-select")?.value;
+  const subject = state.currentSubject;
+  const chapter = state.parsed?.chapters.find((c) => c.id === chapterId);
+  if (!subject || !chapter || !chapter.content?.trim()) {
     return;
   }
-  state.quiz = { questions, index: 0, correct: 0, xp: 0, answers: {} };
+
+  abortQuizRequest();
+
+  if (!forceRegenerate) {
+    const cached = getCachedAiQuiz(subject, chapter);
+    if (cached?.length) {
+      state.quiz = { questions: cached, index: 0, correct: 0, xp: 0, answers: {} };
+      show($("quiz-loading"), false);
+      show($("quiz-idle"), false);
+      show($("quiz-result"), false);
+      show($("quiz-stage"), true);
+      renderQuestion();
+      return;
+    }
+  }
+
+  const controller = new AbortController();
+  state.quizAbort = controller;
+  state.quizLoading = true;
+  setQuizButtonsBusy(true);
+  setText($("quiz-loading-text"), "✨ AI đang phân tích chương và biên soạn đề thi...");
   show($("quiz-idle"), false);
   show($("quiz-result"), false);
-  show($("quiz-stage"), true);
-  renderQuestion();
-  if (announce === true) {
-    showToast(`Đã tạo đề mới & đảo ngẫu nhiên ${questions.length} câu hỏi!`, "info", 1800);
+  show($("quiz-stage"), false);
+  show($("quiz-loading"), true);
+
+  try {
+    const questions = await generateAiQuizForChapter(subject, chapter, controller.signal);
+    if (state.quizAbort !== controller) {
+      return;
+    }
+    saveCachedAiQuiz(subject, chapter, questions);
+    refreshQuizChapterLabels();
+    state.quiz = { questions, index: 0, correct: 0, xp: 0, answers: {} };
+    show($("quiz-loading"), false);
+    show($("quiz-stage"), true);
+    renderQuestion();
+    showToast(`✨ AI đã biên soạn & lưu ${questions.length} câu hỏi cho "${chapter.title}"!`, "success", 2400);
+  } catch (err) {
+    if (err?.name === "AbortError" || state.quizAbort !== controller) {
+      return;
+    }
+    const msg = err?.message || "Lỗi kết nối mạng khi gọi Gemini API.";
+    show($("quiz-loading"), false);
+    setText($("quiz-idle-title"), msg);
+    setText($("quiz-idle-desc"), 'Kiểm tra kết nối hoặc API Key rồi bấm "🔄 Tạo bộ đề mới bằng AI" để thử lại.');
+    show($("quiz-idle"), true);
+    showToast(msg, "error", 3500);
+  } finally {
+    if (state.quizAbort === controller) {
+      state.quizAbort = null;
+      state.quizLoading = false;
+      setQuizButtonsBusy(false);
+    }
   }
 }
 
@@ -1001,7 +1289,7 @@ function getAnalyticsRows() {
         correct,
         wrong,
         pct: Math.round((correct / done) * 100),
-        canRetry: ch.quizCount > 0
+        canRetry: Boolean(ch.content?.trim())
       });
     }
   }
@@ -1267,8 +1555,8 @@ function retryChapterFromStats(chapterId) {
     return;
   }
   select.value = chapterId;
-  startQuiz(true);
-  $("quiz-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  startQuiz(false);
+  $("panel-quiz")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function resetQuizStats() {
@@ -1285,6 +1573,9 @@ function resetQuizStats() {
 }
 
 function handleQuizKey(e) {
+  if (state.quizLoading || $("quiz-stage")?.classList.contains("is-hidden")) {
+    return;
+  }
   const k = e.key.toLowerCase();
   const idx = k.length === 1 ? Math.max("1234".indexOf(k), "abcd".indexOf(k)) : -1;
   if (idx >= 0) {
@@ -1756,10 +2047,10 @@ async function loadFile(file) {
     if (titleInput && !titleInput.value.trim()) {
       titleInput.value = file.name.replace(/\.(md|txt|pdf)$/i, "");
     }
-    const { flashcards, cloze, outline, quiz, chapters, isSubTopics } = parseDocument(text);
+    const { flashcards, cloze, outline, chapters, isSubTopics } = parseDocument(text);
     const groupUnit = isSubTopics ? "chủ đề" : "chương";
     showToast(
-      `Đã đọc "${file.name}": ${chapters.length} ${groupUnit}, ${outline.toc.length} mục, ${flashcards.length} thẻ, ${quiz.items.length} câu trắc nghiệm, ${cloze.items.length} từ khóa.`,
+      `Đã đọc "${file.name}": ${chapters.length} ${groupUnit}, ${outline.toc.length} mục, ${flashcards.length} thẻ, ${cloze.items.length} từ khóa.`,
       "success",
       4000
     );
@@ -1952,7 +2243,7 @@ function bindEvents() {
   on($("btn-card-mastered"), "click", markMastered);
   on($("flashcard-chapter-select"), "change", (e) => applyFlashcardChapter(e.target.value));
 
-  on($("quiz-chapter-select"), "change", () => startQuiz(true));
+  on($("quiz-chapter-select"), "change", () => startQuiz(false));
   on($("btn-quiz-start"), "click", () => startQuiz(true));
   on($("btn-quiz-analytics"), "click", () => toggleQuizAnalytics());
   on($("btn-quiz-reset-stats"), "click", resetQuizStats);
@@ -1967,7 +2258,8 @@ function bindEvents() {
       renderQuizAnalytics();
     }
   });
-  on($("btn-quiz-restart"), "click", () => startQuiz(true));
+  on($("btn-quiz-restart"), "click", () => startQuiz(false));
+  on($("btn-quiz-regenerate"), "click", () => startQuiz(true));
   on($("btn-quiz-prev"), "click", prevQuiz);
   on($("btn-quiz-next"), "click", nextQuiz);
   on($("quiz-nav-grid"), "click", (e) => {
