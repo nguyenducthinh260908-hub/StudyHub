@@ -18,7 +18,7 @@ import {
   subscribePublicSubjects
 } from "./firebase-config.js";
 import { parseDocument, filterOutlineHtml, normalizeAnswer, normalizeDocumentText } from "./parser.js";
-import { initChatbot, syncChatbotSubject, GEMINI_URL, getGeminiApiKey, setDefaultGeminiKey } from "./chatbot.js";
+import { initChatbot, syncChatbotSubject, callGeminiWithFallback, MAX_GEMINI_CHARS, getGeminiApiKey, setDefaultGeminiKey } from "./chatbot.js";
 
 const MAX_FILE_BYTES = 900 * 1024;
 const MAX_PDF_BYTES = 30 * 1024 * 1024;
@@ -939,25 +939,20 @@ async function generateAiQuizForChapter(subject, chapter, signal) {
   if (!apiKey) {
     throw new Error("Chưa có Gemini API Key. Hãy nhập key riêng trong Cài đặt StudyBot hoặc cấu hình config/gemini trên Firestore.");
   }
-  const userContent = `Môn học: ${subject.title}\nChương: ${chapter.title}\n\n--- NỘI DUNG CHƯƠNG ---\n${chapter.content}\n--- HẾT NỘI DUNG CHƯƠNG ---`;
-  const res = await fetch(GEMINI_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey
-    },
-    signal,
-    body: JSON.stringify({
+  const chapterText = String(chapter.content || "").slice(0, MAX_GEMINI_CHARS);
+  const userContent = `Môn học: ${subject.title}\nChương: ${chapter.title}\n\n--- NỘI DUNG CHƯƠNG ---\n${chapterText}\n--- HẾT NỘI DUNG CHƯƠNG ---`;
+  const { res, data } = await callGeminiWithFallback(
+    {
       system_instruction: { parts: [{ text: QUIZ_AI_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: userContent }] }],
       generationConfig: {
         temperature: 0.3,
         responseMimeType: "application/json"
       }
-    })
-  });
-
-  const data = await res.json().catch(() => null);
+    },
+    apiKey,
+    signal
+  );
   if (!res.ok) {
     const rawMsg = data?.error?.message || "";
     const detail = rawMsg ? ` (HTTP ${res.status}: ${rawMsg})` : ` (HTTP ${res.status})`;

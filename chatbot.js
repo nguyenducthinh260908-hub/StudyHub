@@ -1,6 +1,46 @@
 import { escapeHtml } from "./parser.js";
 
-export const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent";
+const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+export const MAX_GEMINI_CHARS = 12000;
+export const GEMINI_MODELS = [
+  { name: "gemini-flash-lite-latest", disableThinking: false },
+  { name: "gemini-3.5-flash-lite", disableThinking: false },
+  { name: "gemini-3-flash-preview", disableThinking: true },
+  { name: "gemini-3.5-flash", disableThinking: true }
+];
+
+export async function callGeminiWithFallback(payload, apiKey, signal) {
+  let lastResult = null;
+  for (let i = 0; i < GEMINI_MODELS.length; i++) {
+    const model = GEMINI_MODELS[i];
+    const generationConfig = { ...(payload.generationConfig || {}) };
+    if (model.disableThinking) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    } else {
+      delete generationConfig.thinkingConfig;
+    }
+    const res = await fetch(`${GEMINI_BASE_URL}/${model.name}:generateContent`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
+      signal,
+      body: JSON.stringify({ ...payload, generationConfig })
+    });
+    const data = await res.json().catch(() => null);
+    lastResult = { res, data, model: model.name };
+    if (res.ok) {
+      return lastResult;
+    }
+    const canFallback = res.status === 503 || res.status === 429 || res.status === 404;
+    if (!canFallback || i === GEMINI_MODELS.length - 1) {
+      return lastResult;
+    }
+    console.warn(`Gemini model ${model.name} lỗi HTTP ${res.status}, tự chuyển sang model dự phòng...`);
+  }
+  return lastResult;
+}
 const STORAGE_KEY = "studyhub_gemini_api_key";
 const SYSTEM_RULE = "Bạn là trợ lý ôn thi thông minh. Hãy trả lời ngắn gọn, dễ hiểu bằng tiếng Việt dựa trên tài liệu môn học được cung cấp dưới đây. Nếu ngoài tài liệu thì bổ sung kiến thức chuẩn xác và ghi chú rõ.";
 const MAX_HISTORY = 12;
@@ -339,25 +379,20 @@ async function sendQuestion(rawQuestion) {
   const controller = new AbortController();
   bot.abort = controller;
 
-  const systemPrompt = `${SYSTEM_RULE}\n\nTên môn học: ${subject.title}\n\n--- TÀI LIỆU MÔN HỌC ---\n${subject.content}\n--- HẾT TÀI LIỆU ---`;
+  const docText = String(subject.content || "").slice(0, MAX_GEMINI_CHARS);
+  const systemPrompt = `${SYSTEM_RULE}\n\nTên môn học: ${subject.title}\n\n--- TÀI LIỆU MÔN HỌC ---\n${docText}\n--- HẾT TÀI LIỆU ---`;
   const contents = [...bot.history, { role: "user", parts: [{ text: question }] }];
 
   try {
-    const res = await fetch(GEMINI_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
+    const { res, data } = await callGeminiWithFallback(
+      {
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents,
         generationConfig: { temperature: 0.4 }
-      })
-    });
-
-    const data = await res.json().catch(() => null);
+      },
+      apiKey,
+      controller.signal
+    );
     thinkingEl?.remove();
 
     if (!res.ok) {
