@@ -35,20 +35,41 @@ const MULTI_NUM_HEADING_RE = /^\d+(?:\.\d+)+\.?\s+\S[^\n]{1,75}$/u;
 const TOP_NUM_HEADING_RE = /^(\d{1,2})\.\s+([A-ZÀ-Ỹ\p{Lu}][^\n]{2,72})$/u;
 const STRUCTURAL_LABEL_RE = /^(?:chương|chapter|phần|bài|mục|chủ\s+đề|slide)\s+(?:\d+|[IVXLCDM]+)$/iu;
 
-const SHORT_OPTION_MAX = 75;
-const QUIZ_OPTION_MAX = 59;
-const QUIZ_QUESTION_MAX = 140;
-const QUIZ_CLOZE_SOURCE_MAX = 100;
-const QUIZ_MAX_CLOZE_RATIO = 0.18;
+const SHORT_OPTION_MAX = 85;
+const QUIZ_OPTION_MAX = 89;
+const QUIZ_QUESTION_MAX = 170;
+const QUIZ_CLOZE_SOURCE_MAX = 110;
+const QUIZ_MAX_DEF_RATIO = 0.3;
 const QUIZ_MOCK_SIZE = 40;
 const AUTO_CHUNK_SIZE = 14;
 const BLANK_TOKEN = "_______";
+
+const VI_DIACRITIC_RE = /[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]/gi;
+const VI_HINT_RE = /\b(?:chương|khái niệm|định nghĩa|gồm|bao gồm|chức năng|vai trò|so sánh|khác với|dùng để|công thức|thành phần)\b/iu;
+const UNIT_RULE_RE = /\b\d+(?:[.,]\d+)?\s*(?:bit|bits|byte|bytes|kb|mb|gb|tb|hz|khz|mhz|ghz|bps|kbps|mbps|gbps|ms|ns|μs)\b|\bO\([^)]{1,24}\)/i;
+const COMPARE_HEADER_RE = /^(?:tiêu\s*chí|đặc\s*điểm|thuộc\s*tính|khía\s*cạnh|so\s*sánh|nội\s*dung|yếu\s*tố|criteria|criterion|feature|aspect|property|attribute|metric|parameter|dimension)$/iu;
+const COMPARE_INLINE_RE = /^(.{2,42}?)\s+(?:vs\.?|khác\s+với|khác\s+so\s+với|so\s+với|trái\s+ngược\s+với|differs\s+from|compared\s+to|versus)\s+(.{2,42}?)(?:\s*[:：–—-]\s*|\s+(?:ở\s+chỗ|ở|là|by|in\s+that|in)\s+)(.+)$/iu;
+const COMPARE_UNLIKE_RE = /^(?:khác\s+với|so\s+với|unlike|compared\s+to|in\s+contrast\s+to)\s+(.{2,42}?),\s*(.{2,42}?)\s+(.+)$/iu;
+const COMPARE_WHEREAS_RE = /^(.{2,36}?)\s+(.{8,85}?)[,;]\s*(?:còn|trong\s+khi|ngược\s+lại|whereas|while)\s+(.{2,36}?)\s+(.{8,85})$/iu;
+const CLASSIFY_TRIGGER_RE = /(?:bao\s+gồm|gồm\s+có|gồm|chia\s+làm|chia\s+thành|được\s+chia\s+(?:làm|thành)|phân\s+(?:loại|thành)|có\s+\d+\s+(?:loại|thành\s+phần|nhóm|tầng|lớp|phần)|consists?\s+of|includes?|comprises?|is\s+divided\s+into|are\s+divided\s+into|divided\s+into|categorized\s+into|classified\s+into|made\s+up\s+of)\s*[:：]?\s*(.*)$/iu;
+const CLASSIFY_LABEL_RE = /(?:phân\s+loại|thành\s+phần|cấu\s+tạo|các\s+loại|các\s+nhóm|các\s+tầng|types\s+of|components\s+of|categories\s+of|classification\s+of)/iu;
+const FUNCTION_RE = /\b(?:dùng\s+để|được\s+dùng\s+để|được\s+sử\s+dụng\s+để|sử\s+dụng\s+để|giúp|nhiệm\s+vụ|chức\s+năng|vai\s+trò|ứng\s+dụng|cho\s+phép|đảm\s+nhiệm|có\s+tác\s+dụng|phục\s+vụ|used\s+to|used\s+for|helps?\s+to|helps?|responsible\s+for|primary\s+function|main\s+function|role\s+is\s+to|purpose\s+is\s+to|enables?|allows?|serves?\s+to|designed\s+to|performs?)\b/iu;
+const FUNCTION_LABEL_RE = /(?:chức\s+năng|vai\s+trò|nhiệm\s+vụ|ứng\s+dụng|công\s+dụng|tác\s+dụng|function|role|purpose|application|responsibility)/iu;
+const STOP_WORDS = new Set([
+  "là", "của", "và", "các", "để", "trong", "với", "cho", "từ", "một", "những", "được", "có", "khi", "theo", "tại", "về", "như", "này", "đó", "hay", "hoặc", "trên", "dưới", "giữa", "bằng", "qua", "ra", "vào",
+  "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has", "been", "into", "onto", "over", "under", "between", "through", "about", "which", "used", "using"
+]);
+
+const QUIZ_TYPE_LABELS = {
+  vi: { compare: "So sánh", classify: "Phân loại", function: "Chức năng", formula: "Công thức", definition: "Định nghĩa" },
+  en: { compare: "Comparison", classify: "Classification", function: "Function", formula: "Formula", definition: "Definition" }
+};
 
 const QUIZ_FLUFF_LABEL_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo|tóm\s*lại|kết\s*luận|tổng\s*kết|mở\s*đầu|giới\s*thiệu|đặt\s*vấn\s*đề|mục\s*tiêu|bài\s*tập|câu\s*hỏi\s*ôn\s*tập)(?:\s*\d+)?$/iu;
 const QUIZ_FLUFF_LINE_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|nhận\s*xét|cảnh\s*báo|mẹo|gợi\s*ý|tham\s*khảo)\b(?:\s*\d+)?\s*[:：.-]/iu;
 const QUIZ_INTRO_RE = /^(?:trong\s+(?:chương|phần|bài|mục)\s+này|chương\s+này|phần\s+này|bài\s+này|dưới\s+đây\s+là|sau\s+đây\s+là|như\s+(?:đã|ta\s+đã)\s+biết|chúng\s+ta\s+(?:sẽ|cùng)|ta\s+(?:xét|có\s+thể\s+thấy)|xét\s+(?:bài\s+toán|ví\s+dụ|trường\s+hợp)|để\s+hiểu\s+rõ\s+hơn|có\s+thể\s+thấy\s+rằng|cụ\s+thể\s+như\s+sau|bao\s+gồm\s+các\s+(?:ý|mục|phần|bước)\s+sau|các\s+nội\s+dung\s+chính\s+gồm)\b/iu;
 const QUIZ_WEAK_KEYWORD_RE = /^(?:ví\s*dụ|vd|minh\s*họa|lưu\s*ý|chú\s*ý|ghi\s*chú|như\s+sau|sau\s+đây|dưới\s+đây|trên\s+đây|hình|bảng|mục|phần|chương|bài|câu|bước|loại|dạng|nhóm|đặc\s+điểm|ưu\s+điểm|nhược\s+điểm|khái\s+niệm|định\s+nghĩa|công\s+thức|ứng\s+dụng|vai\s+trò|ý\s+nghĩa|kết\s+luận|tóm\s*lại)(?:\s*\d+)?$/iu;
-const TRAILING_EXAMPLE_RE = /(?:\s*\((?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa)[^)]*\)|\s*[,;–—-]\s*(?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa)\b.*)$/iu;
+const TRAILING_EXAMPLE_RE = /(?:\s*\((?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa|e\.g\.|for\s+example|such\s+as)[^)]*\)|\s*[,;–—-]\s*(?:ví\s*dụ|vd|chẳng\s*hạn|minh\s*họa|e\.g\.|for\s+example)\b.*)$/iu;
 
 const LIGATURES = {
   "\uFB00": "ff",
@@ -1274,7 +1295,7 @@ function extractCards(lines) {
       if (!isIndented) {
         parentTerm = plain(bt[1]);
       }
-      last = { front: term, back: bt[2], ownBack: bt[2], kind: "term" };
+      last = { front: term, back: bt[2], ownBack: bt[2], kind: "term", isBold: true, isTopLevel: !isIndented };
       cards.push(last);
       continue;
     }
@@ -1287,7 +1308,7 @@ function extractCards(lines) {
       if (!isIndented) {
         parentTerm = plain(tm[1]);
       }
-      cards.push({ front: term, back: tm[2], ownBack: tm[2], kind: "term" });
+      cards.push({ front: term, back: tm[2], ownBack: tm[2], kind: "term", isBold: false, isTopLevel: !isIndented });
       continue;
     }
 
@@ -1308,7 +1329,7 @@ function extractCards(lines) {
         if (!isIndented) {
           parentTerm = rawLhs;
         }
-        last = { front: term, back: rawRhs, ownBack: rawRhs, kind: "term" };
+        last = { front: term, back: rawRhs, ownBack: rawRhs, kind: "term", isBold: false, isTopLevel: !isIndented };
         cards.push(last);
         continue;
       }
@@ -1336,14 +1357,543 @@ function extractCards(lines) {
   return cards;
 }
 
+function detectDocumentLanguage(rawText) {
+  const sample = String(rawText ?? "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(MATH_TOKEN_RE, " ");
+  const viCount = (sample.match(VI_DIACRITIC_RE) || []).length;
+  const letterCount = (sample.match(/[a-zA-ZÀ-ỹ]/g) || []).length;
+  if (viCount >= 6 && viCount / Math.max(letterCount, 1) >= 0.02) {
+    return "vi";
+  }
+  if (viCount >= 3 && VI_HINT_RE.test(sample)) {
+    return "vi";
+  }
+  return "en";
+}
+
+function capitalizeFirst(text) {
+  const s = String(text ?? "").trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+}
+
+function cleanOptionText(text, maxLen = QUIZ_OPTION_MAX) {
+  let s = plain(text)
+    .replace(/\s+/g, " ")
+    .replace(TRAILING_EXAMPLE_RE, "")
+    .replace(/[.。;:,]+$/, "")
+    .trim();
+  if (!s || /(?:\.{2,}|…)\s*$/.test(s)) {
+    return "";
+  }
+  if (s.length <= maxLen) {
+    return s;
+  }
+
+  let inSingle = false;
+  let inDouble = false;
+  let paren = 0;
+  let bracket = 0;
+  let brace = 0;
+  const strongCuts = [];
+  const softCuts = [];
+
+  for (let i = 0; i < s.length && i <= maxLen; i++) {
+    const ch = s[i];
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (!inSingle && s.startsWith("$$", i)) {
+      inDouble = !inDouble;
+      i++;
+      continue;
+    }
+    if (!inDouble && ch === "$") {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (inSingle || inDouble) {
+      continue;
+    }
+    if (ch === "(") {
+      paren++;
+    } else if (ch === ")" && paren > 0) {
+      paren--;
+    } else if (ch === "[") {
+      bracket++;
+    } else if (ch === "]" && bracket > 0) {
+      bracket--;
+    } else if (ch === "{") {
+      brace++;
+    } else if (ch === "}" && brace > 0) {
+      brace--;
+    } else if (paren === 0 && bracket === 0 && brace === 0) {
+      if (ch === ";" || ch === "—" || ch === "–") {
+        strongCuts.push(i);
+      } else if (ch === "." || ch === "。") {
+        const prev = s[i - 1] || "";
+        const next = s[i + 1] || "";
+        const isDecimal = /\d/.test(prev) && /\d/.test(next);
+        const isAbbrev = /(?:^|[\s(])(?:vd|tp|st|dr|mr|mrs|vs|v\.v|e\.g|i\.e|etc)$/iu.test(s.slice(0, i));
+        if (!isDecimal && !isAbbrev && (!next || /\s/.test(next))) {
+          strongCuts.push(i);
+        }
+      } else if (ch === ",") {
+        softCuts.push(i);
+      }
+    }
+  }
+
+  const pickCut = (cuts, minLen) => {
+    for (let i = cuts.length - 1; i >= 0; i--) {
+      const cand = s.slice(0, cuts[i]).replace(/[.。;:,—–-]+$/, "").trim();
+      if (cand.length >= minLen && cand.length <= maxLen && !/(?:\.{2,}|…)\s*$/.test(cand)) {
+        return cand;
+      }
+    }
+    return "";
+  };
+
+  return pickCut(strongCuts, 12) || pickCut(softCuts, 20) || "";
+}
+
+function tokenizeMeaningful(text) {
+  const words = normalizeAnswer(text).match(/[\p{L}\p{N}]+/gu) || [];
+  return new Set(words.filter((w) => w.length >= 2 && !STOP_WORDS.has(w)));
+}
+
+function isOptionTooSimilar(a, b) {
+  const na = normalizeAnswer(a);
+  const nb = normalizeAnswer(b);
+  if (!na || !nb || na === nb) {
+    return true;
+  }
+  const shorter = na.length < nb.length ? na : nb;
+  const longer = na.length < nb.length ? nb : na;
+  if (shorter.length >= 6 && longer.includes(shorter)) {
+    return true;
+  }
+  const ta = tokenizeMeaningful(na);
+  const tb = tokenizeMeaningful(nb);
+  if (ta.size >= 2 && tb.size >= 2) {
+    let inter = 0;
+    for (const w of ta) {
+      if (tb.has(w)) {
+        inter++;
+      }
+    }
+    if (inter > 0) {
+      const overlap = inter / Math.min(ta.size, tb.size);
+      const jaccard = inter / (ta.size + tb.size - inter);
+      if (overlap >= 0.75 || jaccard >= 0.6) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function splitListMembers(rawList) {
+  const cleaned = String(rawList ?? "").replace(/[.。]+$/, "").trim();
+  if (!cleaned) {
+    return [];
+  }
+  const primary = splitTopLevelByDelims(cleaned, ";").length >= 2
+    ? splitTopLevelByDelims(cleaned, ";")
+    : splitTopLevelByDelims(cleaned, ",");
+  const out = [];
+  for (const part of primary) {
+    const subParts = part.split(/\s+(?:và|and)\s+/iu);
+    for (const sp of subParts) {
+      const item = cleanOptionText(sp.replace(/^\d+[.)]\s*/, ""), QUIZ_OPTION_MAX);
+      if (item.length >= 2 && item.length <= QUIZ_OPTION_MAX && !isFluffTerm(item) && !QUIZ_WEAK_KEYWORD_RE.test(item)) {
+        out.push(item);
+      }
+    }
+  }
+  const dedup = [];
+  for (const it of out) {
+    if (!dedup.some((d) => isOptionTooSimilar(d, it))) {
+      dedup.push(it);
+    }
+  }
+  return dedup;
+}
+
+function extractTableCompareItems(tableLines) {
+  const { header, rows } = parseTable(tableLines);
+  if (rows.length < 2) {
+    return [];
+  }
+  const items = [];
+  const headCells = header ? header.map((h) => plain(h)) : [];
+  const isCriteriaTable = headCells.length >= 3 && COMPARE_HEADER_RE.test(headCells[0]);
+
+  if (isCriteriaTable) {
+    for (const row of rows) {
+      const criterion = cleanOptionText(row[0], 45);
+      if (!criterion || isFluffTerm(criterion)) {
+        continue;
+      }
+      for (let c1 = 1; c1 < Math.min(headCells.length, row.length); c1++) {
+        const c2 = c1 + 1 < Math.min(headCells.length, row.length) ? c1 + 1 : 1;
+        if (c1 === c2) {
+          continue;
+        }
+        const subjectA = cleanOptionText(headCells[c1], 42);
+        const subjectB = cleanOptionText(headCells[c2], 42);
+        const traitA = cleanOptionText(row[c1], QUIZ_OPTION_MAX);
+        const traitB = cleanOptionText(row[c2], QUIZ_OPTION_MAX);
+        if (!subjectA || !subjectB || !traitA || !traitB || isOptionTooSimilar(traitA, traitB)) {
+          continue;
+        }
+        items.push({
+          kind: "compare",
+          front: subjectA,
+          subjectA,
+          subjectB,
+          criterion,
+          traitA,
+          traitB,
+          shortBack: traitA,
+          back: `${subjectA} (${criterion}): ${traitA} | ${subjectB}: ${traitB}`
+        });
+      }
+    }
+    return items;
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const rowA = rows[i];
+    const rowB = rows[(i + 1) % rows.length];
+    const subjectA = cleanOptionText(rowA[0], 42);
+    const subjectB = cleanOptionText(rowB[0], 42);
+    if (!subjectA || !subjectB || isOptionTooSimilar(subjectA, subjectB) || isFluffTerm(subjectA) || isFluffTerm(subjectB)) {
+      continue;
+    }
+    let best = null;
+    for (let col = 1; col < Math.min(rowA.length, rowB.length); col++) {
+      const colName = headCells[col] && !COMPARE_HEADER_RE.test(headCells[col]) ? cleanOptionText(headCells[col], 34) : "";
+      const rawA = cleanOptionText(rowA[col], QUIZ_OPTION_MAX);
+      const rawB = cleanOptionText(rowB[col], QUIZ_OPTION_MAX);
+      if (!rawA || !rawB || isOptionTooSimilar(rawA, rawB)) {
+        continue;
+      }
+      const traitA = rawA.length < 10 && colName && `${colName}: ${rawA}`.length <= QUIZ_OPTION_MAX ? `${colName}: ${rawA}` : rawA;
+      const traitB = rawB.length < 10 && colName && `${colName}: ${rawB}`.length <= QUIZ_OPTION_MAX ? `${colName}: ${rawB}` : rawB;
+      if (traitA.length >= 6 && (!best || traitA.length > best.traitA.length)) {
+        best = { criterion: colName, traitA, traitB };
+      }
+    }
+    if (best) {
+      items.push({
+        kind: "compare",
+        front: subjectA,
+        subjectA,
+        subjectB,
+        criterion: best.criterion,
+        traitA: best.traitA,
+        traitB: best.traitB,
+        shortBack: best.traitA,
+        back: `${subjectA}: ${best.traitA} | ${subjectB}: ${best.traitB}`
+      });
+    }
+  }
+  return items;
+}
+
+function extractInlineCompareItems(body) {
+  const cleanBody = plain(body);
+  if (cleanBody.length < 18 || isFluffSentence(cleanBody)) {
+    return [];
+  }
+
+  const mUnlike = cleanBody.match(COMPARE_UNLIKE_RE);
+  if (mUnlike) {
+    const subjectB = cleanOptionText(mUnlike[1], 42);
+    const subjectA = cleanOptionText(mUnlike[2], 42);
+    const traitA = cleanOptionText(capitalizeFirst(mUnlike[3]), QUIZ_OPTION_MAX);
+    if (subjectA && subjectB && traitA.length >= 10 && !isOptionTooSimilar(subjectA, subjectB)) {
+      return [{
+        kind: "compare",
+        front: subjectA,
+        subjectA,
+        subjectB,
+        criterion: "",
+        traitA,
+        traitB: "",
+        shortBack: traitA,
+        back: cleanBody
+      }];
+    }
+  }
+
+  const mInline = cleanBody.match(COMPARE_INLINE_RE);
+  if (mInline) {
+    const subjectA = cleanOptionText(mInline[1].replace(/^(?:so\s+sánh|compare)\s+/iu, ""), 42);
+    const subjectB = cleanOptionText(mInline[2], 42);
+    const rest = mInline[3].trim();
+    const parts = splitTopLevelByDelims(rest, ";");
+    const traitA = cleanOptionText(capitalizeFirst(parts[0] || rest), QUIZ_OPTION_MAX);
+    const traitB = parts[1] ? cleanOptionText(capitalizeFirst(parts[1]), QUIZ_OPTION_MAX) : "";
+    if (subjectA && subjectB && traitA.length >= 8 && !isOptionTooSimilar(subjectA, subjectB)) {
+      return [{
+        kind: "compare",
+        front: subjectA,
+        subjectA,
+        subjectB,
+        criterion: "",
+        traitA,
+        traitB,
+        shortBack: traitA,
+        back: cleanBody
+      }];
+    }
+  }
+
+  const mWhereas = cleanBody.match(COMPARE_WHEREAS_RE);
+  if (mWhereas) {
+    const subjectA = cleanOptionText(mWhereas[1], 42);
+    const traitA = cleanOptionText(capitalizeFirst(mWhereas[2]), QUIZ_OPTION_MAX);
+    const subjectB = cleanOptionText(mWhereas[3], 42);
+    const traitB = cleanOptionText(capitalizeFirst(mWhereas[4]), QUIZ_OPTION_MAX);
+    if (
+      subjectA.length >= 2 &&
+      subjectB.length >= 2 &&
+      traitA.length >= 8 &&
+      traitB.length >= 8 &&
+      !isOptionTooSimilar(subjectA, subjectB) &&
+      !isOptionTooSimilar(traitA, traitB)
+    ) {
+      return [{
+        kind: "compare",
+        front: subjectA,
+        subjectA,
+        subjectB,
+        criterion: "",
+        traitA,
+        traitB,
+        shortBack: traitA,
+        back: cleanBody
+      }];
+    }
+  }
+  return [];
+}
+
+function extractClassifyItems(mergedLines) {
+  const groups = [];
+  let headingLabel = "";
+  let inCode = false;
+
+  const pushGroup = (rawGroup, members) => {
+    const group = cleanOptionText(rawGroup, 56);
+    if (!group || members.length < 2 || isFluffTerm(group)) {
+      return;
+    }
+    groups.push({ group, members });
+  };
+
+  for (let i = 0; i < mergedLines.length; i++) {
+    const line = mergedLines[i];
+    if (FENCE_RE.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !line.trim() || HR_RE.test(line) || TABLE_ROW_RE.test(line)) {
+      continue;
+    }
+    const hm = line.match(HEADING_RE);
+    if (hm) {
+      headingLabel = plain(hm[2]);
+      if (CLASSIFY_LABEL_RE.test(headingLabel) && !/\b(?:khái\s+niệm|định\s+nghĩa|tổng\s+quan|concepts?|overview)\b/iu.test(headingLabel)) {
+        const subMembers = [];
+        let j = i + 1;
+        while (j < mergedLines.length) {
+          const nl = mergedLines[j];
+          if (!nl.trim() || HEADING_RE.test(nl) || FENCE_RE.test(nl) || TABLE_ROW_RE.test(nl)) {
+            break;
+          }
+          if (UL_RE.test(nl) || OL_RE.test(nl)) {
+            const subBody = stripListMarker(nl.trim());
+            if (CLASSIFY_TRIGGER_RE.test(plain(subBody))) {
+              j++;
+              continue;
+            }
+            const cIdx = findTopLevelColon(subBody);
+            const name = cleanOptionText(cIdx > 0 ? subBody.slice(0, cIdx) : subBody, QUIZ_OPTION_MAX);
+            if (name.length >= 2 && !isFluffTerm(name)) {
+              subMembers.push(name);
+            }
+          }
+          j++;
+        }
+        if (subMembers.length >= 2) {
+          pushGroup(headingLabel, subMembers);
+        }
+      }
+      continue;
+    }
+
+    const isIndented = /^(?:\s{2,}|\t)\S/.test(line);
+    const body = stripListMarker(line.trim()).replace(/^>\s?/, "").trim();
+    const cleanBody = plain(body);
+    const trigger = cleanBody.match(CLASSIFY_TRIGGER_RE);
+
+    if (trigger) {
+      const lhsRaw = cleanBody.slice(0, trigger.index).replace(/[:：-]+$/, "").trim();
+      const groupName = lhsRaw.length >= 2 && !GENERIC_LABEL_RE.test(lhsRaw) ? lhsRaw : headingLabel;
+      const rhs = (trigger[1] || "").trim();
+      if (rhs.length >= 4) {
+        const members = splitListMembers(rhs);
+        if (members.length >= 2) {
+          pushGroup(groupName, members);
+          continue;
+        }
+      }
+    }
+
+    if (!isIndented && /[:：]\s*$/.test(cleanBody)) {
+      const rawParent = cleanBody.replace(/[:：]\s*$/, "").trim();
+      const parentGroup = trigger
+        ? cleanBody.slice(0, trigger.index).replace(/[:：-]+$/, "").trim() || headingLabel
+        : rawParent;
+      const subMembers = [];
+      let j = i + 1;
+      while (j < mergedLines.length && /^(?:\s{2,}|\t)\S/.test(mergedLines[j])) {
+        const subLine = mergedLines[j].trim();
+        if (UL_RE.test(subLine) || OL_RE.test(subLine)) {
+          const subBody = stripListMarker(subLine);
+          const cIdx = findTopLevelColon(subBody);
+          const name = cleanOptionText(cIdx > 0 ? subBody.slice(0, cIdx) : subBody, QUIZ_OPTION_MAX);
+          if (name.length >= 2 && !isFluffTerm(name)) {
+            subMembers.push(name);
+          }
+        }
+        j++;
+      }
+      if (subMembers.length >= 2) {
+        pushGroup(parentGroup, subMembers);
+      }
+    }
+  }
+
+  const items = [];
+  for (const g of groups) {
+    const picked = g.members.slice(0, 3);
+    for (const member of picked) {
+      items.push({
+        kind: "classify",
+        front: member,
+        group: g.group,
+        groupMembers: g.members,
+        shortBack: g.group,
+        back: `${g.group}: ${g.members.join(", ")}`
+      });
+    }
+  }
+  return items;
+}
+
+function extractStandaloneFunctionItems(mergedLines) {
+  const items = [];
+  let inCode = false;
+  for (const line of mergedLines) {
+    if (FENCE_RE.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !line.trim() || HEADING_RE.test(line) || HR_RE.test(line) || TABLE_ROW_RE.test(line)) {
+      continue;
+    }
+    const body = stripListMarker(line.trim()).replace(/^>\s?/, "").trim();
+    if (findTopLevelColon(body) > 0) {
+      continue;
+    }
+    const cleanBody = plain(body);
+    if (cleanBody.length < 20 || isFluffSentence(cleanBody)) {
+      continue;
+    }
+    const m = cleanBody.match(FUNCTION_RE);
+    if (!m || m.index < 2 || m.index > 46) {
+      continue;
+    }
+    const subject = cleanOptionText(cleanBody.slice(0, m.index).replace(/\b(?:có|is|are)\s*$/iu, ""), 46);
+    const action = cleanOptionText(capitalizeFirst(cleanBody.slice(m.index)), QUIZ_OPTION_MAX);
+    if (subject.length >= 2 && action.length >= 10 && !isFluffTerm(subject)) {
+      items.push({
+        kind: "function",
+        front: subject,
+        back: cleanBody,
+        shortBack: action
+      });
+    }
+  }
+  return items;
+}
+
+function isFormulaOrRule(item) {
+  return (
+    item.kind === "formula" ||
+    FORMULA_RE.test(item.back || "") ||
+    FORMULA_RE.test(item.front || "") ||
+    UNIT_RULE_RE.test(item.back || "") ||
+    UNIT_RULE_RE.test(item.front || "")
+  );
+}
+
 function extractQuizItemsFromLines(lines, baseCards) {
   const items = [];
+  const merged = mergeDisplayMathLines(lines);
+
+  let tbl = [];
+  let inCode = false;
+  let tableCompareCount = 0;
+  const flushTable = () => {
+    if (tbl.length) {
+      const cmp = extractTableCompareItems(tbl);
+      tableCompareCount += cmp.length;
+      items.push(...cmp);
+      tbl = [];
+    }
+  };
+  for (const line of merged) {
+    if (FENCE_RE.test(line)) {
+      flushTable();
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) {
+      continue;
+    }
+    if (TABLE_ROW_RE.test(line)) {
+      tbl.push(line);
+      continue;
+    }
+    flushTable();
+    if (!line.trim() || HEADING_RE.test(line) || HR_RE.test(line)) {
+      continue;
+    }
+    const body = stripListMarker(line.trim()).replace(/^>\s?/, "").trim();
+    items.push(...extractInlineCompareItems(body));
+  }
+  flushTable();
+
+  const classifyItems = extractClassifyItems(merged);
+  items.push(...classifyItems);
+  const classifiedGroups = new Set(classifyItems.map((it) => normalizeAnswer(it.group)));
+
+  items.push(...extractStandaloneFunctionItems(merged));
 
   for (const c of baseCards) {
     if (c.kind === "heading") {
       continue;
     }
-    const front = plain(c.front);
+    if (c.kind === "table" && tableCompareCount > 0) {
+      continue;
+    }
+    const front = cleanOptionText(c.front, 64);
     const rawBack = c.kind === "term" ? c.ownBack : c.back;
     const back = c.kind === "table" ? plain(String(rawBack ?? "").replace(/\s*\n+\s*/g, "; ")) : plain(rawBack);
     if (!front || !back || back.includes("\n") || back.includes("•")) {
@@ -1352,18 +1902,50 @@ function extractQuizItemsFromLines(lines, baseCards) {
     if (c.kind !== "formula" && (isFluffTerm(front) || isFluffSentence(back))) {
       continue;
     }
-    const shortBack = c.kind === "formula" ? back : extractFirstDefinition(back, 96);
-    if (!shortBack || (c.kind === "term" && shortBack.length < 6 && !FORMULA_RE.test(shortBack))) {
+    if (CLASSIFY_TRIGGER_RE.test(front) || (classifiedGroups.has(normalizeAnswer(front)) && CLASSIFY_TRIGGER_RE.test(back))) {
       continue;
     }
-    if (front.length > QUIZ_OPTION_MAX && shortBack.length > QUIZ_OPTION_MAX) {
+    if (/\b(?:vs\.?|versus|so\s+với|khác\s+với)\b/iu.test(front)) {
       continue;
     }
-    items.push({ front, back, shortBack, kind: c.kind });
+
+    const formulaFlag = isFormulaOrRule({ kind: c.kind, front, back });
+    const shortBack = formulaFlag ? cleanOptionText(back, QUIZ_OPTION_MAX) : cleanOptionText(back, QUIZ_OPTION_MAX);
+    const stemBack = extractFirstDefinition(back, 110);
+    if (!shortBack && front.length > QUIZ_OPTION_MAX) {
+      continue;
+    }
+    if (c.kind === "term" && (shortBack || stemBack).length < 6 && !formulaFlag) {
+      continue;
+    }
+
+    let kind = "definition";
+    if (formulaFlag) {
+      kind = "formula";
+    } else if (FUNCTION_RE.test(back) || FUNCTION_LABEL_RE.test(front)) {
+      kind = "function";
+    } else if (c.kind === "qa") {
+      kind = "definition";
+    }
+
+    const priority =
+      (c.isBold ? 3 : 0) +
+      (c.isTopLevel ? 2 : 0) +
+      (front.length >= 3 && front.length <= 36 ? 1 : 0);
+
+    items.push({
+      front,
+      back,
+      shortBack: shortBack || "",
+      stemBack: stemBack || back,
+      kind,
+      rawKind: c.kind,
+      priority
+    });
   }
 
-  let inCode = false;
-  for (const line of mergeDisplayMathLines(lines)) {
+  inCode = false;
+  for (const line of merged) {
     if (FENCE_RE.test(line)) {
       inCode = !inCode;
       continue;
@@ -1508,6 +2090,7 @@ function splitChapters(lines) {
 }
 
 function buildKnowledge(rawText) {
+  const lang = detectDocumentLanguage(rawText);
   const lines = toLines(rawText);
   const { segs, isSubTopics } = splitChapters(lines);
   const rawExtracted = segs.map((s) => extractCards(s.lines));
@@ -1541,10 +2124,8 @@ function buildKnowledge(rawText) {
       chapters.push({ id, title: seg.title, cards: list });
     }
   });
-  return { cards, chapters, quizCandidates, isSubTopics };
+  return { cards, chapters, quizCandidates, isSubTopics, lang };
 }
-
-const isFormula = (c) => c.kind === "formula" || FORMULA_RE.test(c.back) || FORMULA_RE.test(c.front);
 
 export function shuffle(arr) {
   const a = [...arr];
@@ -1555,66 +2136,78 @@ export function shuffle(arr) {
   return a;
 }
 
-function maskTermLeak(text, term) {
+function maskTermLeak(text, term, lang = "vi") {
   const cleanTerm = String(term ?? "").trim();
   if (cleanTerm.length < 4 || cleanTerm.includes("$")) {
     return text;
   }
   const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const leadingRe = new RegExp(`^${escaped}\\s+(?:là|được|giúp|có|chính\\s+là)\\s+`, "iu");
+  const leadingRe = new RegExp(`^${escaped}\\s+(?:là|được|giúp|có|chính\\s+là|is|are|refers\\s+to|means|helps)\\s+`, "iu");
   if (leadingRe.test(text)) {
     const rest = text.replace(leadingRe, "").trim();
-    return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : text;
+    return rest ? capitalizeFirst(rest) : text;
   }
-  return String(text ?? "").replace(new RegExp(escaped, "giu"), "khái niệm này");
+  const placeholder = lang === "en" ? "this concept" : "khái niệm này";
+  return String(text ?? "").replace(new RegExp(escaped, "giu"), placeholder);
 }
 
-function chooseDirection(item, termPool, shortBackPool) {
-  if (item.kind === "cloze") {
-    return "cloze";
-  }
-  const shortBack = item.shortBack || item.back;
-  const canReverse = item.front.length <= QUIZ_OPTION_MAX && !/\?\s*$/.test(item.front) && termPool.length >= 4;
-  const canForward = shortBack.length <= QUIZ_OPTION_MAX && shortBackPool.length >= 4;
-
-  if (shortBack.length > QUIZ_OPTION_MAX) {
-    return canReverse ? "reverse" : null;
-  }
-  if (canForward) {
-    return "forward";
-  }
-  if (canReverse) {
-    return "reverse";
-  }
-  return null;
-}
-
-function pickDistractors(correctText, candidates, { chapterId, kind, stemNorm = "", forbiddenNorms = null }) {
+function pickDistractors(
+  correctText,
+  candidates,
+  { chapterId, kind, stemNorm = "", forbiddenNorms = null, preferredTexts = [] }
+) {
   const targetNorm = normalizeAnswer(correctText);
   const targetLen = correctText.length;
   const blocked = forbiddenNorms || new Set();
+  const chosen = [];
+
+  const canUse = (text, norm) => {
+    if (!text || text.length > QUIZ_OPTION_MAX || /(?:\.{2,}|…)\s*$/.test(text)) {
+      return false;
+    }
+    if (!norm || norm === targetNorm || blocked.has(norm)) {
+      return false;
+    }
+    if (stemNorm && norm.length >= 3 && stemNorm.includes(norm)) {
+      return false;
+    }
+    if (isOptionTooSimilar(correctText, text)) {
+      return false;
+    }
+    for (const picked of chosen) {
+      if (isOptionTooSimilar(picked, text)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  for (const pref of preferredTexts) {
+    const clean = cleanOptionText(pref, QUIZ_OPTION_MAX);
+    const norm = normalizeAnswer(clean);
+    if (canUse(clean, norm)) {
+      chosen.push(clean);
+      if (chosen.length === 3) {
+        return chosen;
+      }
+    }
+  }
 
   const valid = [];
   const seen = new Set([targetNorm, ...blocked]);
-
   for (const c of shuffle(candidates)) {
     if (seen.has(c.norm)) {
       continue;
     }
-    if (stemNorm && c.norm.length >= 3 && stemNorm.includes(c.norm)) {
+    if (!canUse(c.text, c.norm)) {
       continue;
     }
     seen.add(c.norm);
     valid.push(c);
   }
 
-  if (valid.length < 3) {
-    return null;
-  }
-
   const sameKind = valid.filter((c) => c.kind === kind);
   const working = sameKind.length >= 4 ? sameKind : valid;
-
   const sameChapter = working.filter((c) => c.chapterId === chapterId);
   const otherChapter = working.filter((c) => c.chapterId !== chapterId);
 
@@ -1628,121 +2221,227 @@ function pickDistractors(correctText, candidates, { chapterId, kind, stemNorm = 
       return Math.abs(a.text.length - targetLen) - Math.abs(b.text.length - targetLen);
     });
 
-  const poolSize = Math.max(8, Math.min(working.length, 16));
-  const candidateSlice = [...rankGroup(sameChapter), ...rankGroup(otherChapter)].slice(0, poolSize);
-  return shuffle(candidateSlice).slice(0, 3).map((c) => c.text);
+  const ordered = [...rankGroup(sameChapter), ...rankGroup(otherChapter)];
+  const topSlice = shuffle(ordered.slice(0, Math.min(ordered.length, 14))).concat(ordered.slice(14));
+
+  for (const cand of topSlice) {
+    if (canUse(cand.text, cand.norm)) {
+      chosen.push(cand.text);
+      if (chosen.length === 3) {
+        return chosen;
+      }
+    }
+  }
+  return null;
 }
 
-function forwardQuestionText(item) {
-  if (item.kind === "qa") {
+function buildCompareQuestion(item, lang) {
+  const a = item.subjectA;
+  const b = item.subjectB;
+  const crit = item.criterion;
+  const alt = (a.length + b.length) % 2 === 1;
+  if (lang === "en") {
+    if (crit) {
+      return `Regarding ${crit}, how does "${a}" differ from "${b}"?`;
+    }
+    return alt
+      ? `Which characteristic belongs to "${a}" rather than "${b}"?`
+      : `How does "${a}" differ from "${b}"?`;
+  }
+  if (crit) {
+    return `Xét về ${crit}, điểm khác biệt cốt lõi của "${a}" so với "${b}" là gì?`;
+  }
+  return alt
+    ? `Đặc điểm nào sau đây thuộc về "${a}" thay vì "${b}"?`
+    : `Điểm khác biệt cốt lõi của "${a}" so với "${b}" là gì?`;
+}
+
+function buildClassifyQuestion(item, lang) {
+  if (lang === "en") {
+    return `Which component or type belongs to "${item.group}"?`;
+  }
+  return `Thành phần / Loại nào sau đây thuộc nhóm "${item.group}"?`;
+}
+
+function buildFunctionQuestion(item, dir, lang) {
+  if (dir === "reverse") {
+    const desc = truncateClean(maskTermLeak(item.stemBack || item.back, item.front, lang), QUIZ_QUESTION_MAX - 48);
+    return lang === "en"
+      ? `Which component is responsible for: "${desc}"?`
+      : `Thành phần nào đảm nhiệm chức năng: "${desc}"?`;
+  }
+  const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 56);
+  return lang === "en"
+    ? `What is the primary function of "${t}"?`
+    : `Vai trò / Chức năng chính của "${t}" trong hệ thống là gì?`;
+}
+
+function buildFormulaQuestion(item, dir, lang) {
+  if (dir === "reverse") {
+    const expr = truncateClean(item.shortBack || item.back, QUIZ_QUESTION_MAX - 54);
+    return lang === "en"
+      ? `Which quantity is determined by the formula "${expr}"?`
+      : `Công thức / quy tắc "${expr}" dùng để xác định đại lượng nào?`;
+  }
+  const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 62);
+  return lang === "en"
+    ? `Which formula or rule is used to determine "${t}"?`
+    : `Công thức hoặc quy tắc nào sau đây dùng để xác định "${t}"?`;
+}
+
+function buildDefinitionQuestion(item, dir, lang) {
+  if (item.rawKind === "qa") {
     return truncateClean(item.front, QUIZ_QUESTION_MAX);
   }
-  if (item.kind === "table") {
-    const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 32);
-    return `Thông tin nào đúng về "${t}"?`;
+  if (dir === "reverse") {
+    const desc = truncateClean(maskTermLeak(item.stemBack || item.back, item.front, lang), QUIZ_QUESTION_MAX - 48);
+    return lang === "en"
+      ? `Which term matches the description: "${desc}"?`
+      : `Thuật ngữ nào tương ứng với mô tả: "${desc}"?`;
   }
-  if (isFormula(item)) {
-    const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 40);
-    return `Công thức / giá trị của "${t}" là gì?`;
-  }
-  const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 24);
-  return `"${t}" là gì?`;
-}
-
-function reverseQuestionText(item) {
-  const base = item.shortBack || extractFirstDefinition(item.back, 96);
-  const masked = maskTermLeak(base, item.front);
-  if (item.kind === "table") {
-    const desc = truncateClean(masked, QUIZ_QUESTION_MAX - 34);
-    return `"${desc}" là đặc điểm của mục nào?`;
-  }
-  if (isFormula(item)) {
-    const desc = truncateClean(masked, QUIZ_QUESTION_MAX - 40);
-    return `"${desc}" là công thức của khái niệm nào?`;
-  }
-  const desc = truncateClean(masked, QUIZ_QUESTION_MAX - 40);
-  return `"${desc}" là định nghĩa của khái niệm nào?`;
+  const t = truncateClean(item.front, QUIZ_QUESTION_MAX - 44);
+  return lang === "en"
+    ? `What best defines "${t}"?`
+    : `Khái niệm "${t}" được hiểu đúng nhất là gì?`;
 }
 
 function makeQuestion(item, quiz) {
-  const { termPool, shortBackPool } = quiz;
-  const dir = chooseDirection(item, termPool, shortBackPool);
-  if (!dir) {
-    return null;
-  }
-
+  const lang = quiz.lang || "vi";
+  const { termPool, shortBackPool, classifyPool, formulaPool } = quiz;
+  const typeMap = QUIZ_TYPE_LABELS[lang] || QUIZ_TYPE_LABELS.vi;
   let question = "";
   let correct = "";
   let distractors = null;
   let explanation = "";
-  const shortBack = item.shortBack || item.back;
+  let canonicalKind = item.kind === "cloze" ? "definition" : item.kind;
 
-  if (dir === "cloze") {
-    const stem = truncateClean(item.stem, QUIZ_QUESTION_MAX - 24);
-    if (stem.split(BLANK_TOKEN).length !== 2) {
+  if (item.kind === "compare") {
+    correct = cleanOptionText(item.traitA || item.shortBack, QUIZ_OPTION_MAX);
+    if (!correct) {
       return null;
     }
-    question = `Điền từ thích hợp: "${stem}"`;
-    correct = item.front;
-    distractors = pickDistractors(correct, termPool, {
-      chapterId: item.chapterId,
-      kind: "cloze",
-      stemNorm: normalizeAnswer(stem)
-    });
-    explanation = `Từ khóa đúng: ${item.front} — ${item.back}`;
-  } else if (dir === "reverse") {
-    question = reverseQuestionText(item);
-    correct = item.front;
-    const sameBackTerms = new Set(
+    question = buildCompareQuestion(item, lang);
+    const sameSubject = new Set(
       quiz.items
-        .filter((o) => normalizeAnswer(o.shortBack || o.back) === normalizeAnswer(shortBack))
-        .map((o) => normalizeAnswer(o.front))
-    );
-    sameBackTerms.delete(normalizeAnswer(correct));
-    distractors = pickDistractors(correct, termPool, {
-      chapterId: item.chapterId,
-      kind: item.kind,
-      stemNorm: normalizeAnswer(question),
-      forbiddenNorms: sameBackTerms
-    });
-    explanation = `${item.front}: ${item.back}`;
-  } else {
-    question = forwardQuestionText(item);
-    correct = shortBack;
-    const sameFrontBacks = new Set(
-      quiz.items
-        .filter((o) => normalizeAnswer(o.front) === normalizeAnswer(item.front))
+        .filter((o) => normalizeAnswer(o.front) === normalizeAnswer(item.subjectA))
         .map((o) => normalizeAnswer(o.shortBack || o.back))
     );
-    sameFrontBacks.delete(normalizeAnswer(correct));
-    const formulaTag = isFormula(item) ? "formula" : item.kind;
+    sameSubject.delete(normalizeAnswer(correct));
     distractors = pickDistractors(correct, shortBackPool, {
       chapterId: item.chapterId,
-      kind: formulaTag,
-      forbiddenNorms: sameFrontBacks
+      kind: "compare",
+      forbiddenNorms: sameSubject,
+      preferredTexts: item.traitB ? [item.traitB] : []
     });
-    if (!distractors && item.front.length <= QUIZ_OPTION_MAX && !/\?\s*$/.test(item.front)) {
-      question = reverseQuestionText(item);
-      correct = item.front;
+    explanation = item.back;
+  } else if (item.kind === "classify") {
+    correct = cleanOptionText(item.front, QUIZ_OPTION_MAX);
+    if (!correct) {
+      return null;
+    }
+    question = buildClassifyQuestion(item, lang);
+    const forbidden = new Set((item.groupMembers || []).map((m) => normalizeAnswer(m)));
+    forbidden.add(normalizeAnswer(item.group));
+    const pool = classifyPool.length >= 4 ? [...classifyPool, ...termPool] : termPool;
+    distractors = pickDistractors(correct, pool, {
+      chapterId: item.chapterId,
+      kind: "classify",
+      stemNorm: normalizeAnswer(question),
+      forbiddenNorms: forbidden
+    });
+    explanation = item.back;
+  } else if (item.kind === "cloze") {
+    const stem = truncateClean(item.stem, QUIZ_QUESTION_MAX - 24);
+    correct = cleanOptionText(item.front, QUIZ_OPTION_MAX);
+    if (!correct || stem.split(BLANK_TOKEN).length !== 2) {
+      return null;
+    }
+    question = lang === "en" ? `Fill in the blank: "${stem}"` : `Điền từ thích hợp: "${stem}"`;
+    distractors = pickDistractors(correct, termPool, {
+      chapterId: item.chapterId,
+      kind: "definition",
+      stemNorm: normalizeAnswer(stem)
+    });
+    explanation = lang === "en" ? `Correct term: ${item.front} — ${item.back}` : `Từ khóa đúng: ${item.front} — ${item.back}`;
+  } else {
+    const cleanFront = cleanOptionText(item.front, QUIZ_OPTION_MAX);
+    const cleanBack = cleanOptionText(item.shortBack, QUIZ_OPTION_MAX);
+    const canForward = Boolean(cleanBack);
+    const canReverse = Boolean(cleanFront) && !/\?\s*$/.test(cleanFront);
+    const dir = canForward ? "forward" : canReverse ? "reverse" : null;
+    if (!dir) {
+      return null;
+    }
+
+    const buildStem = (d) => {
+      if (item.kind === "function") {
+        return buildFunctionQuestion(item, d, lang);
+      }
+      if (item.kind === "formula") {
+        return buildFormulaQuestion(item, d, lang);
+      }
+      return buildDefinitionQuestion(item, d, lang);
+    };
+
+    if (dir === "forward") {
+      question = buildStem("forward");
+      correct = cleanBack;
+      const sameFrontBacks = new Set(
+        quiz.items
+          .filter((o) => normalizeAnswer(o.front) === normalizeAnswer(item.front))
+          .map((o) => normalizeAnswer(o.shortBack || o.back))
+      );
+      sameFrontBacks.delete(normalizeAnswer(correct));
+      const pool = item.kind === "formula" && formulaPool.length >= 4 ? [...formulaPool, ...shortBackPool] : shortBackPool;
+      distractors = pickDistractors(correct, pool, {
+        chapterId: item.chapterId,
+        kind: item.kind,
+        forbiddenNorms: sameFrontBacks
+      });
+      if (!distractors && canReverse) {
+        question = buildStem("reverse");
+        correct = cleanFront;
+        distractors = pickDistractors(correct, termPool, {
+          chapterId: item.chapterId,
+          kind: item.kind,
+          stemNorm: normalizeAnswer(question)
+        });
+      }
+    } else {
+      question = buildStem("reverse");
+      correct = cleanFront;
+      const sameBackTerms = new Set(
+        quiz.items
+          .filter((o) => normalizeAnswer(o.shortBack || o.back) === normalizeAnswer(item.shortBack || item.back))
+          .map((o) => normalizeAnswer(o.front))
+      );
+      sameBackTerms.delete(normalizeAnswer(correct));
       distractors = pickDistractors(correct, termPool, {
         chapterId: item.chapterId,
         kind: item.kind,
-        stemNorm: normalizeAnswer(question)
+        stemNorm: normalizeAnswer(question),
+        forbiddenNorms: sameBackTerms
       });
     }
     explanation = `${item.front}: ${item.back}`;
   }
 
-  if (!distractors || distractors.length < 3 || correct.length > QUIZ_OPTION_MAX || question.length > QUIZ_QUESTION_MAX) {
+  if (!distractors || distractors.length < 3 || !correct || correct.length > QUIZ_OPTION_MAX || question.length > QUIZ_QUESTION_MAX) {
     return null;
   }
 
   const options = shuffle([correct, ...distractors]);
+  if (options.some((o) => !o || o.length > QUIZ_OPTION_MAX || /(?:\.{2,}|…)\s*$/.test(o))) {
+    return null;
+  }
+
   return {
     id: `quiz-${item.id}`,
     itemId: item.id,
     chapterId: item.chapterId,
-    kind: item.kind,
+    kind: canonicalKind,
+    typeLabel: typeMap[canonicalKind] || typeMap.definition,
+    lang,
     question,
     options,
     answerIndex: options.indexOf(correct),
@@ -1750,21 +2449,51 @@ function makeQuestion(item, quiz) {
   };
 }
 
-function limitClozeItems(items, limit = null) {
-  const core = shuffle(items.filter((i) => i.kind !== "cloze"));
-  const cloze = shuffle(items.filter((i) => i.kind === "cloze"));
-  if (!core.length) {
-    return typeof limit === "number" && limit > 0 ? cloze.slice(0, limit) : cloze;
+function roundRobinTypes(nonDefItems) {
+  const buckets = {
+    compare: shuffle(nonDefItems.filter((i) => i.kind === "compare")),
+    classify: shuffle(nonDefItems.filter((i) => i.kind === "classify")),
+    function: shuffle(nonDefItems.filter((i) => i.kind === "function")),
+    formula: shuffle(nonDefItems.filter((i) => i.kind === "formula"))
+  };
+  const keys = shuffle(["compare", "classify", "function", "formula"]);
+  const out = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const k of keys) {
+      if (buckets[k].length) {
+        out.push(buckets[k].pop());
+        added = true;
+      }
+    }
   }
+  return out;
+}
+
+function balanceQuizItems(items, limit = null) {
+  const nonDef = roundRobinTypes(items.filter((i) => i.kind !== "definition" && i.kind !== "cloze"));
+  const defs = items
+    .filter((i) => i.kind === "definition" || i.kind === "cloze")
+    .map((i) => ({ item: i, score: (i.kind === "definition" ? 10 : 0) + (i.priority || 0) + Math.random() * 0.5 }))
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.item);
+
+  if (!nonDef.length) {
+    const picked = typeof limit === "number" && limit > 0 ? defs.slice(0, limit) : defs;
+    return shuffle(picked);
+  }
+
   if (typeof limit === "number" && limit > 0) {
-    const maxCloze = Math.min(cloze.length, Math.floor(limit * QUIZ_MAX_CLOZE_RATIO));
-    const coreTake = Math.min(core.length, limit - maxCloze);
-    const ratioCap = Math.floor((coreTake * QUIZ_MAX_CLOZE_RATIO) / (1 - QUIZ_MAX_CLOZE_RATIO));
-    const finalCloze = Math.min(maxCloze, ratioCap, limit - coreTake);
-    return shuffle([...core.slice(0, coreTake), ...cloze.slice(0, finalCloze)]);
+    const maxDefByLimit = Math.floor(limit * QUIZ_MAX_DEF_RATIO);
+    const nonDefTake = Math.min(nonDef.length, limit - Math.min(defs.length, maxDefByLimit));
+    const ratioCap = Math.floor((nonDefTake * QUIZ_MAX_DEF_RATIO) / (1 - QUIZ_MAX_DEF_RATIO));
+    const defTake = Math.min(defs.length, maxDefByLimit, ratioCap, limit - nonDefTake);
+    return shuffle([...nonDef.slice(0, nonDefTake), ...defs.slice(0, defTake)]);
   }
-  const ratioCap = Math.floor((core.length * QUIZ_MAX_CLOZE_RATIO) / (1 - QUIZ_MAX_CLOZE_RATIO));
-  return shuffle([...core, ...cloze.slice(0, ratioCap)]);
+
+  const ratioCap = Math.floor((nonDef.length * QUIZ_MAX_DEF_RATIO) / (1 - QUIZ_MAX_DEF_RATIO));
+  return shuffle([...nonDef, ...defs.slice(0, ratioCap)]);
 }
 
 function buildQuizData(k) {
@@ -1772,10 +2501,16 @@ function buildQuizData(k) {
   const rawItems = [];
 
   for (const c of k.quizCandidates) {
-    const sig =
-      c.kind === "cloze"
-        ? `cloze|${normalizeAnswer(c.front)}|${normalizeAnswer(c.stem)}`
-        : `${normalizeAnswer(c.front)}|${normalizeAnswer(c.shortBack || c.back)}`;
+    let sig = "";
+    if (c.kind === "cloze") {
+      sig = `cloze|${normalizeAnswer(c.front)}|${normalizeAnswer(c.stem)}`;
+    } else if (c.kind === "compare") {
+      sig = `compare|${normalizeAnswer(c.subjectA)}|${normalizeAnswer(c.subjectB)}|${normalizeAnswer(c.traitA)}`;
+    } else if (c.kind === "classify") {
+      sig = `classify|${normalizeAnswer(c.group)}|${normalizeAnswer(c.front)}`;
+    } else {
+      sig = `${c.kind}|${normalizeAnswer(c.front)}|${normalizeAnswer(c.shortBack || c.back)}`;
+    }
     if (seen.has(sig)) {
       continue;
     }
@@ -1785,56 +2520,83 @@ function buildQuizData(k) {
       chapterId: c.chapterId,
       front: c.front,
       back: c.back,
-      shortBack: c.shortBack || c.back,
+      shortBack: c.shortBack || "",
+      stemBack: c.stemBack || c.back,
       stem: c.stem || "",
-      kind: c.kind
+      kind: c.kind,
+      rawKind: c.rawKind || c.kind,
+      priority: c.priority || 0,
+      subjectA: c.subjectA || "",
+      subjectB: c.subjectB || "",
+      criterion: c.criterion || "",
+      traitA: c.traitA || "",
+      traitB: c.traitB || "",
+      group: c.group || "",
+      groupMembers: c.groupMembers || []
     });
   }
 
-  const termPool = [];
-  const seenTerms = new Set();
-  const addTerm = (text, chapterId, kind) => {
-    const clean = String(text ?? "").trim();
-    if (clean.length < 2 || clean.length > QUIZ_OPTION_MAX || /\?\s*$/.test(clean) || isFluffTerm(clean)) {
-      return;
-    }
-    const norm = normalizeAnswer(clean);
-    if (!norm || seenTerms.has(norm)) {
-      return;
-    }
-    seenTerms.add(norm);
-    termPool.push({ text: clean, norm, chapterId, kind });
+  const makePool = () => {
+    const list = [];
+    const used = new Set();
+    const add = (text, chapterId, kind, allowShort = false) => {
+      const clean = cleanOptionText(text, QUIZ_OPTION_MAX);
+      if (!clean || clean.length < (allowShort ? 1 : 2) || /\?\s*$/.test(clean) || (!allowShort && isFluffTerm(clean))) {
+        return;
+      }
+      const norm = normalizeAnswer(clean);
+      if (!norm || used.has(norm)) {
+        return;
+      }
+      used.add(norm);
+      list.push({ text: clean, norm, chapterId, kind });
+    };
+    return { list, add };
   };
 
-  const shortBackPool = [];
-  const seenBacks = new Set();
-  const addBack = (text, chapterId, kind) => {
-    const clean = String(text ?? "").trim();
-    if (clean.length < 1 || clean.length > QUIZ_OPTION_MAX) {
-      return;
-    }
-    const norm = normalizeAnswer(clean);
-    if (!norm || seenBacks.has(norm)) {
-      return;
-    }
-    seenBacks.add(norm);
-    shortBackPool.push({ text: clean, norm, chapterId, kind });
-  };
+  const terms = makePool();
+  const backs = makePool();
+  const classifies = makePool();
+  const formulas = makePool();
 
   for (const it of rawItems) {
-    addTerm(it.front, it.chapterId, it.kind);
-    if (it.kind !== "cloze") {
-      const formulaTag = isFormula(it) ? "formula" : it.kind;
-      addBack(it.shortBack || it.back, it.chapterId, formulaTag);
+    if (it.kind === "classify") {
+      for (const m of it.groupMembers) {
+        classifies.add(m, it.chapterId, "classify");
+        terms.add(m, it.chapterId, "classify");
+      }
+    } else if (it.kind === "compare") {
+      terms.add(it.subjectA, it.chapterId, "compare");
+      terms.add(it.subjectB, it.chapterId, "compare");
+      backs.add(it.traitA, it.chapterId, "compare", true);
+      if (it.traitB) {
+        backs.add(it.traitB, it.chapterId, "compare", true);
+      }
+    } else if (it.kind === "formula") {
+      terms.add(it.front, it.chapterId, "formula");
+      formulas.add(it.shortBack, it.chapterId, "formula", true);
+      backs.add(it.shortBack, it.chapterId, "formula", true);
+    } else {
+      terms.add(it.front, it.chapterId, it.kind);
+      if (it.kind !== "cloze" && it.shortBack) {
+        backs.add(it.shortBack, it.chapterId, it.kind, true);
+      }
     }
   }
   for (const card of k.cards) {
     if (card.kind !== "heading") {
-      addTerm(card.front, card.chapterId, card.kind);
+      terms.add(card.front, card.chapterId, card.kind);
     }
   }
 
-  const draftQuiz = { items: rawItems, termPool, shortBackPool };
+  const draftQuiz = {
+    lang: k.lang,
+    items: rawItems,
+    termPool: terms.list,
+    shortBackPool: backs.list,
+    classifyPool: classifies.list,
+    formulaPool: formulas.list
+  };
   const validAll = rawItems.filter((it) => Boolean(makeQuestion(it, draftQuiz)));
 
   const byChapter = new Map();
@@ -1846,20 +2608,23 @@ function buildQuizData(k) {
   }
   const balancedItems = [];
   for (const list of byChapter.values()) {
-    balancedItems.push(...limitClozeItems(list));
+    balancedItems.push(...balanceQuizItems(list));
   }
 
   return {
+    lang: k.lang,
     items: balancedItems,
-    termPool,
-    shortBackPool
+    termPool: terms.list,
+    shortBackPool: backs.list,
+    classifyPool: classifies.list,
+    formulaPool: formulas.list
   };
 }
 
 export function buildQuiz(quiz, { chapterId = null, limit = null } = {}) {
   const pool = quiz?.items || [];
   const scoped = chapterId && chapterId !== "all" ? pool.filter((i) => i.chapterId === chapterId) : pool;
-  const picked = limitClozeItems(scoped, limit);
+  const picked = balanceQuizItems(scoped, limit);
   return picked.map((i) => makeQuestion(i, quiz)).filter(Boolean);
 }
 
@@ -1892,6 +2657,7 @@ export function parseDocument(rawText) {
     cloze: parseCloze(normalized),
     chapters,
     isSubTopics: k.isSubTopics,
+    lang: k.lang,
     quiz
   };
 }

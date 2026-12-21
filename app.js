@@ -810,10 +810,19 @@ function applyQuizFeedback(q, chosen, fresh = false) {
     }
   });
   const title = document.createElement("strong");
+  const isEn = q.lang === "en";
   if (ok) {
-    title.textContent = fresh ? `✅ Chính xác! +${QUIZ_XP} XP` : "✅ Chính xác! (câu này đã được tính điểm trước đó)";
+    title.textContent = isEn
+      ? fresh
+        ? `✅ Correct! +${QUIZ_XP} XP`
+        : "✅ Correct! (already scored in this session)"
+      : fresh
+        ? `✅ Chính xác! +${QUIZ_XP} XP`
+        : "✅ Chính xác! (câu này đã được tính điểm trước đó)";
   } else {
-    title.textContent = `❌ Chưa đúng. Đáp án đúng là ${LETTERS[q.answerIndex]}.`;
+    title.textContent = isEn
+      ? `❌ Incorrect. The correct answer is ${LETTERS[q.answerIndex]}.`
+      : `❌ Chưa đúng. Đáp án đúng là ${LETTERS[q.answerIndex]}.`;
   }
   const note = document.createElement("span");
   note.textContent = q.explanation;
@@ -844,7 +853,8 @@ function renderQuestion() {
   const chosen = qz.answers[qz.index];
   const last = qz.index === qz.questions.length - 1;
   updateQuizProgress();
-  setText($("quiz-chapter-tag"), chapterTitle(q.chapterId));
+  const chTitle = chapterTitle(q.chapterId);
+  setText($("quiz-chapter-tag"), q.typeLabel ? `${chTitle} · ${q.typeLabel}` : chTitle);
   setText($("quiz-question"), q.question);
   renderMath($("quiz-question"));
   document.querySelectorAll("#quiz-options .quiz-option").forEach((btn, i) => {
