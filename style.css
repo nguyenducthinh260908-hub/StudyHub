@@ -1132,11 +1132,17 @@ body.is-sidebar-collapsed .subject-sidebar {
   flex-wrap: wrap;
 }
 
+.workspace-title-group {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
 .workspace-title-row {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .subject-title {
@@ -1144,6 +1150,8 @@ body.is-sidebar-collapsed .subject-sidebar {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .subject-author-line {
@@ -2152,6 +2160,7 @@ body.is-sidebar-collapsed .subject-sidebar {
   .header-left,
   .header-right {
     gap: 6px;
+    min-width: 0;
   }
 
   .app-body,
@@ -2368,6 +2377,38 @@ body.is-sidebar-collapsed .subject-sidebar {
     min-height: 36px;
     padding: 4px 10px;
     font-size: 13px;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-header {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .header-left,
+  .header-right {
+    gap: 4px;
+  }
+
+  .header-brand-name {
+    display: none;
+  }
+
+  .user-xp-pill {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .btn-guide,
+  .btn-logout {
+    width: 34px;
+    height: 34px;
+  }
+
+  .workspace {
+    min-width: 0;
+    overflow-x: clip;
   }
 }
 
